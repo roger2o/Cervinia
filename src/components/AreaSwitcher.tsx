@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useAreaSetup } from '../hooks/useAreaSetup';
-import type { SkiAreaResult } from '../engine/overpassFetcher';
+import type { SkiAreaResult } from '../engine/skiDataLoader';
 
 interface AreaSwitcherProps {
   onDynamicArea: (area: SkiAreaResult) => void;
