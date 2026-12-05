@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { searchSkiAreas, fetchArea, type SkiAreaResult, type FetchProgress } from '../engine/overpassFetcher';
+import { searchSkiAreas, fetchArea, type SkiAreaResult, type FetchProgress } from '../engine/skiDataLoader';
 import { buildGraph, type BuildProgress } from '../engine/graphBuilder';
 import { cacheArea } from '../services/cacheManager';
 import type { Graph } from '../types/graph';
@@ -69,6 +69,12 @@ export function useAreaSetup(): AreaSetupResult {
       const result = await buildGraph(rawData, area.name, [], 300, (p: BuildProgress) => {
         setProgress({ stage: 'building', message: p.message });
       });
+
+      // Some areas have only a lift or two and no pistes, so there is nothing to plan routes on
+      if (result.graph.edges.length === 0) {
+        setProgress({ stage: 'error', message: 'This area has no mapped pistes to plan routes on.' });
+        return null;
+      }
 
       // Cache for offline use
       setProgress({ stage: 'caching', message: 'Caching for offline use...' });
