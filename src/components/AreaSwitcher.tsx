@@ -42,7 +42,7 @@ export function AreaSwitcher({ onDynamicArea, cachedAreaId }: AreaSwitcherProps)
       <input
         type="text"
         className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-        placeholder="Search 4,600+ ski areas worldwide..."
+        placeholder="Search ski areas worldwide..."
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
@@ -74,7 +74,7 @@ export function AreaSwitcher({ onDynamicArea, cachedAreaId }: AreaSwitcherProps)
         ) : search.trim().length >= 2 ? (
           <div className="px-3 py-2 text-sm text-gray-400">No ski areas found</div>
         ) : (
-          <div className="px-3 py-2 text-sm text-gray-400">Type to search 4,600+ ski areas</div>
+          <div className="px-3 py-2 text-sm text-gray-400">Type to search nearly 4,000 ski areas</div>
         )}
       </div>
     </div>
