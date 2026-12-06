@@ -15,11 +15,13 @@ interface ActivityStatsBarProps {
   maxSpeed: number;
   totalDistance: number;
   skiingDistance: number;
+  interruptions: number;
   showOnMap: boolean;
   replayPlaying: boolean;
   replaySpeed: number;
   maxSpeedPisteName: string | null;
   maxSpeedPisteDifficulty: string | null;
+  onPocketMode: () => void;
   onStart: () => void;
   onStop: () => void;
   onReset: () => void;
@@ -55,11 +57,13 @@ export function ActivityStatsBar({
   maxSpeed,
   totalDistance,
   skiingDistance,
+  interruptions,
   showOnMap,
   replayPlaying,
   replaySpeed,
   maxSpeedPisteName,
   maxSpeedPisteDifficulty,
+  onPocketMode,
   onStart,
   onStop,
   onReset,
@@ -133,16 +137,26 @@ export function ActivityStatsBar({
         </div>
 
         {/* Record button */}
-        <button
-          onClick={recording ? onStop : onStart}
-          className={`w-full py-2 rounded-lg text-sm font-medium transition-colors ${
-            recording
-              ? 'bg-red-500 text-white hover:bg-red-600'
-              : 'bg-green-600 text-white hover:bg-green-700'
-          }`}
-        >
-          {recording ? 'Stop Recording' : 'Start Recording'}
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={recording ? onStop : onStart}
+            className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
+              recording
+                ? 'bg-red-500 text-white hover:bg-red-600'
+                : 'bg-green-600 text-white hover:bg-green-700'
+            }`}
+          >
+            {recording ? 'Stop Recording' : 'Start Recording'}
+          </button>
+          {recording && (
+            <button
+              onClick={onPocketMode}
+              className="px-3 py-2 rounded-lg text-sm font-medium bg-gray-800 text-white hover:bg-gray-700"
+            >
+              Pocket mode
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Expanded content */}
@@ -201,6 +215,11 @@ export function ActivityStatsBar({
             <div className="text-xs text-gray-400 text-center">
               {track.length} points recorded
             </div>
+            {interruptions > 0 && (
+              <div className="text-xs text-amber-700 text-center">
+                Tracking was interrupted {interruptions} {interruptions === 1 ? 'time' : 'times'} today
+              </div>
+            )}
 
             {/* Show on Map toggle */}
             <label className="flex items-center gap-2 text-sm cursor-pointer">

@@ -37,6 +37,11 @@ Live weather data is available so skiers can plan their day accordingly.
 - Auto-detects whether you are on a lift or skiing a run (using altitude and speed).
 - View your track on the map, colour-coded to distinguish skiing from lift rides.
 - Replay your day as an animation at various speeds.
+- Keeps the screen on while recording (phones stop giving web apps a location when the screen locks), with a warning if the phone refuses.
+- Pocket mode: a black screen that keeps recording, saves power on most modern phones, and needs a press-and-hold to leave; warnings still show on it.
+- Ignores bad GPS readings, does not count GPS wobble while standing as distance, and uses the phone's own speed reading for top speed when it agrees with the track.
+- Shows how many times tracking was interrupted (screen locked, app closed, signal lost); a deliberate Stop and Start does not count.
+- Each day is saved compactly in the phone's database every 30 seconds and when the app is hidden; a failed save is shown, never ignored, and a day that cannot be read is kept aside rather than overwritten.
 - Activity stats displayed in an expandable bottom panel with drag-to-resize.
 
 ### Route Planning
@@ -225,6 +230,14 @@ Live weather data is available so skiers can plan their day accordingly.
   - Why: the main server began refusing browser requests, so switching area failed with "Failed to fetch".
   - Deferred: a small service on our own Netlify site, which would be more reliable; to do if area switching proves flaky.
 
+### Decisions, 6 December 2026 (activity tracking)
+- **Tracking made reliable for a full ski day, before the owner's trip.**
+  - What: screen kept on while recording, pocket mode, bad-reading filters, smaller saves moved to the phone's database (old days migrated, nothing deleted), gaps handled, warnings for anything that could lose data.
+  - Why: a home-screen web app gets no location when the screen locks, one bad reading could set a false top speed, and a full day could outgrow the old storage and stop saving silently.
+  - Checked: on simulated ski days with realistic mountain GPS noise, top speed, total distance and skiing distance all came within about 4% of the truth. Not yet tested on a real phone or a real ski day.
+  - Deferred: lowering GPS accuracy on lifts to save battery (owner decided against it); measuring real battery drain on a ski day.
+  - Known limits: slow beginner skiing and flat paths from a standstill read low; a phone whose own speed reading runs high would show a high top speed.
+
 ---
 
 ## 11. Open Questions
@@ -232,7 +245,7 @@ Live weather data is available so skiers can plan their day accordingly.
 - **Piste/lift status -- is there a path to restoring it?** Live status was removed because no universal data source exists across all resorts. Are there per-resort APIs or data partnerships that could bring this back selectively for popular areas?
 - **Is there any analytics or usage tracking?** The app does not collect any usage data. If understanding user behaviour or identifying popular areas is important, this would need to be added.
 - **iOS PWA limitations.** Apple's Safari has storage limits for PWAs and does not support all PWA features. Has this been tested across a range of ski areas, and are there known issues with cache size?
-- **Battery impact.** Always-on GPS activity tracking (now the default experience) consumes battery. Are there benchmarks for battery drain during a full ski day, and should the app include power-saving defaults (e.g., reduced GPS polling frequency)?
+- **Battery impact.** Always-on GPS with the screen kept on uses battery; pocket mode reduces the screen's share. How much does a full ski day actually use? To be measured on a real ski day (December 2026).
 - **Multi-language support.** The app now works worldwide. Is there a plan to support languages beyond English in the interface?
 - **Monetisation or cost model.** All current third-party services are free. If usage grows, what is the budget plan?
 - **OpenStreetMap data quality feedback loop.** For less-mapped areas, routing quality can be poor. Is there a way to let users flag data issues or contribute corrections from within the app?

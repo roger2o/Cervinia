@@ -5,6 +5,8 @@ import { DifficultySelector } from './components/DifficultySelector';
 import { RoutePanel } from './components/RoutePanel';
 import { ActivityStatsBar } from './components/ActivityStatsBar';
 import { MobileMenu } from './components/MobileMenu';
+import { PocketMode } from './components/PocketMode';
+import { TrackingNotices } from './components/TrackingNotices';
 import { identifyPiste } from './utils/pisteMatch';
 import { useGraph } from './hooks/useGraph';
 import { useRoute } from './hooks/useRoute';
@@ -89,10 +91,36 @@ function App() {
   const { bannerVisible, checkOnline } = useOffline();
   const { cachedAreaId } = useAreaCache();
   const { entries: historyEntries, markDone, remove: removeHistory } = useHistory(areaId ?? '');
-  const { position: gpsPosition, watching: gpsActive, error: gpsError, toggle: toggleGps, startWatching: startGps } = useGeolocation();
-  const activity = useDailyActivity(gpsPosition, gpsActive, startGps);
+  const { position: gpsPosition, watching: gpsActive, error: gpsError, toggle: toggleGps, startWatching: startGps, subscribe: subscribeGps, setPublishPaused: setGpsPublishPaused } = useGeolocation();
+  const activity = useDailyActivity({ gpsActive, startGps, subscribe: subscribeGps });
   const dragSheet = useDragSheet({ resetDep: route });
   const activityDragSheet = useDragSheet({ initialState: 'collapsed' });
+  const [pocketMode, setPocketMode] = useState(false);
+  const enterPocketMode = useCallback(() => setPocketMode(true), []);
+  const exitPocketMode = useCallback(() => setPocketMode(false), []);
+  useEffect(() => {
+    if (!activity.recording) setPocketMode(false);
+  }, [activity.recording]);
+  // While pocket mode is open nothing underneath needs to repaint for each GPS fix.
+  const { setUiPaused } = activity;
+  const pocketOpen = pocketMode && activity.recording;
+  useEffect(() => {
+    setUiPaused(pocketOpen);
+    setGpsPublishPaused(pocketOpen);
+    return () => {
+      setUiPaused(false);
+      setGpsPublishPaused(false);
+    };
+  }, [pocketOpen, setUiPaused, setGpsPublishPaused]);
+  const trackingNotices = useMemo(
+    () => [
+      activity.recording ? activity.wakeLockWarning : null,
+      activity.saveError,
+      activity.storageNotice,
+      ...activity.extraNotices,
+    ].filter((n): n is string => !!n),
+    [activity.recording, activity.wakeLockWarning, activity.saveError, activity.storageNotice, activity.extraNotices],
+  );
 
   // Identify which piste the top speed was achieved on
   const maxSpeedPiste = useMemo(
@@ -242,6 +270,8 @@ function App() {
         </div>
       )}
 
+      <TrackingNotices notices={trackingNotices} />
+
       {/* Top controls */}
       <div className="flex-shrink-0 px-3 py-2 space-y-1 bg-snowflake shadow-md z-[10000] relative">
         <div className="flex items-center justify-between">
@@ -279,6 +309,14 @@ function App() {
           <div className="flex items-center gap-2">
             {activity.recording && mode === 'route' && (
               <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" title="Recording" />
+            )}
+            {activity.recording && mode === 'route' && (
+              <button
+                onClick={enterPocketMode}
+                className="text-xs px-2 py-1 rounded bg-gray-800 text-white"
+              >
+                Pocket mode
+              </button>
             )}
             <MobileMenu
               areaId={areaId ?? ''}
@@ -361,11 +399,13 @@ function App() {
             maxSpeed={activity.maxSpeed}
             totalDistance={activity.totalDistance}
             skiingDistance={activity.skiingDistance}
+            interruptions={activity.interruptions}
             showOnMap={activity.showOnMap}
             replayPlaying={activity.replayPlaying}
             replaySpeed={activity.replaySpeed}
             maxSpeedPisteName={maxSpeedPiste?.name ?? null}
             maxSpeedPisteDifficulty={maxSpeedPiste?.difficulty ?? null}
+            onPocketMode={enterPocketMode}
             onStart={activity.start}
             onStop={activity.stop}
             onReset={activity.reset}
@@ -402,6 +442,9 @@ function App() {
           />
         )}
       </div>
+      {pocketOpen && (
+        <PocketMode getSummary={activity.getSummary} notices={trackingNotices} onExit={exitPocketMode} />
+      )}
     </div>
   );
 }
