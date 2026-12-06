@@ -41,11 +41,13 @@ export function dateKey(d: Date = new Date()): string {
 interface Options {
   gpsActive: boolean;
   startGps: () => void;
+  /** Turns the GPS off; called on Stop to save battery. */
+  stopGps?: () => void;
   /** Receives every GPS fix as it arrives (see useGeolocation). */
   subscribe: (listener: (pos: GeoPosition) => void) => () => void;
 }
 
-export function useDailyActivity({ gpsActive, startGps, subscribe }: Options) {
+export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe }: Options) {
   const [recording, setRecording] = useState(false);
   const [snap, setSnap] = useState<TrackSnapshot>(() => new TrackProcessor().snapshot());
   const [loaded, setLoaded] = useState(false);
@@ -430,7 +432,9 @@ export function useDailyActivity({ gpsActive, startGps, subscribe }: Options) {
       publish();
       saveNow(true);
     }
-  }, [publish, saveNow, retryAside]);
+    // Turn the GPS off to save battery; the held-back fixes were flushed above
+    stopGps?.();
+  }, [publish, saveNow, retryAside, stopGps]);
 
   /** Read-only snapshot for screens that must not re-render on every fix. */
   const getSummary = useCallback(() => ({

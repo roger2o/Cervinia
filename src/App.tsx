@@ -91,8 +91,8 @@ function App() {
   const { bannerVisible, checkOnline } = useOffline();
   const { cachedAreaId } = useAreaCache();
   const { entries: historyEntries, markDone, remove: removeHistory } = useHistory(areaId ?? '');
-  const { position: gpsPosition, watching: gpsActive, error: gpsError, toggle: toggleGps, startWatching: startGps, subscribe: subscribeGps, setPublishPaused: setGpsPublishPaused } = useGeolocation();
-  const activity = useDailyActivity({ gpsActive, startGps, subscribe: subscribeGps });
+  const { position: gpsPosition, watching: gpsActive, error: gpsError, toggle: toggleGps, startWatching: startGps, stopWatching: stopGps, subscribe: subscribeGps, setPublishPaused: setGpsPublishPaused } = useGeolocation();
+  const activity = useDailyActivity({ gpsActive, startGps, stopGps, subscribe: subscribeGps });
   const dragSheet = useDragSheet({ resetDep: route });
   const activityDragSheet = useDragSheet({ initialState: 'collapsed' });
   const [pocketMode, setPocketMode] = useState(false);
@@ -277,7 +277,7 @@ function App() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
             <h1 className="text-sm font-bold text-blue-900 truncate">
-              {meta?.name ?? 'Ski Planner'}
+              {meta?.name ?? 'Snow Day Manager'}
             </h1>
             {/* Mode toggle */}
             <div className="flex bg-gray-200 rounded-lg p-0.5 flex-shrink-0">

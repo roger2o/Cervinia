@@ -61,6 +61,22 @@ describe('useDailyActivity persistence', () => {
     });
   });
 
+  it('turns the GPS off on Stop, after the last fixes are saved', async () => {
+    const b = bus();
+    const stopGps = vi.fn();
+    const r = renderHook(() => useDailyActivity({ gpsActive: true, startGps: () => {}, stopGps, subscribe: b.subscribe }));
+    await waitFor(() => expect(r.result.current.loaded).toBe(true));
+    act(() => r.result.current.start());
+    act(() => { fixes(20, Date.now()).forEach(b.emit); });
+    expect(stopGps).not.toHaveBeenCalled();
+    act(() => r.result.current.stop());
+    expect(stopGps).toHaveBeenCalledTimes(1);
+    await waitFor(async () => {
+      const l = await loadDay(dateKey());
+      expect(l.status === 'ok' && l.day.track.length).toBe(20);
+    });
+  });
+
   it('shows a visible warning when saving fails', async () => {
     const r = setup();
     await ready(r);

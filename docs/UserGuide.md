@@ -1,4 +1,4 @@
-**Ski Route Planner**
+**Snow Day Manager**
 
 User Guide
 
@@ -34,7 +34,7 @@ Version 1.0 \| February 2026
 
 # 1. Getting Started
 
-The Ski Route Planner is a mobile-friendly web app for planning ski
+The Snow Day Manager is a mobile-friendly web app for planning ski
 routes across multiple ski areas. It calculates step-by-step directions
 from any station to any other station, taking into account lift
 connections, piste difficulty, and current lift/piste closures.

@@ -1,4 +1,4 @@
-# Cervinia Ski Route Planner
+# Snow Day Manager (Cervinia project)
 
 **A mobile-friendly web app for any ski resort worldwide -- combining real-time activity tracking (speed, distance, top speed) with turn-by-turn route planning matched to the skier's ability level.**
 

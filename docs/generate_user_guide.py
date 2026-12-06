@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Ski Route Planner user guide as a .docx file."""
+"""Generate the Snow Day Manager user guide as a .docx file."""
 
 from docx import Document
 from docx.shared import Inches, Pt, Cm, RGBColor
@@ -55,7 +55,7 @@ def build_guide(include_placeholders: bool = True):
     doc.add_paragraph()
     title = doc.add_paragraph()
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run = title.add_run('Ski Route Planner')
+    run = title.add_run('Snow Day Manager')
     run.bold = True
     run.font.size = Pt(28)
     run.font.color.rgb = RGBColor(0x1E, 0x40, 0xAF)
@@ -106,7 +106,7 @@ def build_guide(include_placeholders: bool = True):
     # =========================================================
     doc.add_heading('1. Getting Started', level=1)
     doc.add_paragraph(
-        'The Ski Route Planner is a mobile-friendly web app for planning ski routes across '
+        'The Snow Day Manager is a mobile-friendly web app for planning ski routes across '
         'multiple ski areas. It calculates step-by-step directions from any station to any '
         'other station, taking into account lift connections, piste difficulty, and current '
         'lift/piste closures.'

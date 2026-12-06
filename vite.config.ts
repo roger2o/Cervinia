@@ -12,8 +12,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Ski Route Planner',
-        short_name: 'SkiRoute',
+        name: 'Snow Day Manager',
+        short_name: 'Snow Day',
         theme_color: '#1e40af',
       },
       workbox: {
