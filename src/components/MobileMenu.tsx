@@ -4,6 +4,9 @@ import { HistoryPanel } from './HistoryPanel';
 import { SeasonSummary } from './SeasonSummary';
 import { WeatherPanel } from './WeatherPanel';
 import type { HistoryEntry } from '../types/history';
+import type { DaySummary } from '../utils/daySummary';
+import type { DeleteDayResult } from '../hooks/useDailyActivity';
+import { computeSeason, type HistoryItem } from '../utils/historyItems';
 import type { WeatherData } from '../hooks/useWeather';
 import type { AreaConfig } from '../types/area';
 import { cacheTiles, countTiles, type TileCacheProgress } from '../services/tileCache';
@@ -16,7 +19,14 @@ interface MobileMenuProps {
   onDynamicArea: (areaId: string) => void;
   cachedAreaId: string | null;
   historyEntries: HistoryEntry[];
+  trackedDays: DaySummary[];
+  historyItems: HistoryItem[];
+  /** Date being recorded right now (cannot be deleted until Stop), or null. */
+  lockedDate: string | null;
   onDeleteHistory: (id: string) => void;
+  onDeleteDay: (date: string) => Promise<DeleteDayResult>;
+  /** An older open copy of the app is blocking the database. */
+  storageBlocked: boolean;
   weather: WeatherData | null;
   weatherLoading: boolean;
   weatherError: string | null;
@@ -32,7 +42,12 @@ export function MobileMenu({
   onDynamicArea,
   cachedAreaId,
   historyEntries,
+  trackedDays,
+  historyItems,
+  lockedDate,
   onDeleteHistory,
+  onDeleteDay,
+  storageBlocked,
   weather,
   weatherLoading,
   weatherError,
@@ -44,6 +59,7 @@ export function MobileMenu({
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<MenuView>('menu');
   const menuRef = useRef<HTMLDivElement>(null);
+  const seasonRuns = computeSeason(historyEntries, trackedDays).runs;
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -110,14 +126,14 @@ export function MobileMenu({
                 className="w-full text-left px-4 py-3 text-sm hover:bg-gray-50 flex items-center justify-between border-b border-gray-100"
               >
                 <span className="font-medium">History</span>
-                <span className="text-xs text-gray-400">{historyEntries.length} runs</span>
+                <span className="text-xs text-gray-400">{historyItems.length} {historyItems.length === 1 ? 'entry' : 'entries'}</span>
               </button>
               <button
                 onClick={() => setView('season')}
                 className="w-full text-left px-4 py-3 text-sm hover:bg-gray-50 flex items-center justify-between border-b border-gray-100"
               >
                 <span className="font-medium">Season Summary</span>
-                <span className="text-xs text-gray-400">{historyEntries.length} runs</span>
+                <span className="text-xs text-gray-400">{seasonRuns} runs</span>
               </button>
               <button
                 onClick={() => setView('weather')}
@@ -188,15 +204,18 @@ export function MobileMenu({
           {view === 'history' && (
             <div>
               <HistoryPanel
-                entries={historyEntries}
-                onDelete={onDeleteHistory}
+                items={historyItems}
+                lockedDate={lockedDate}
+                onDeleteRoute={onDeleteHistory}
+                onDeleteDay={onDeleteDay}
+                storageBlocked={storageBlocked}
                 onClose={close}
               />
             </div>
           )}
 
           {view === 'season' && (
-            <SeasonSummary entries={historyEntries} onClose={close} />
+            <SeasonSummary entries={historyEntries} days={trackedDays} onClose={close} />
           )}
 
           {view === 'weather' && (

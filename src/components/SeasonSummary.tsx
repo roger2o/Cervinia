@@ -1,16 +1,19 @@
 import type { HistoryEntry } from '../types/history';
 import { DIFFICULTY_COLORS } from '../data/difficultyMap';
+import type { DaySummary } from '../utils/daySummary';
+import { computeSeason, formatDuration } from '../utils/historyItems';
 
 interface SeasonSummaryProps {
+  /** Planned routes marked Finished. */
   entries: HistoryEntry[];
+  /** Tracked (GPS) days. */
+  days: DaySummary[];
   onClose: () => void;
 }
 
-export function SeasonSummary({ entries, onClose }: SeasonSummaryProps) {
-  const totalRuns = entries.length;
-  const totalKm = entries.reduce((sum, e) => sum + e.skiingDistance, 0) / 1000;
-  const totalVertical = entries.reduce((sum, e) => sum + (e.verticalDrop ?? 0), 0);
-  const totalDuration = entries.reduce((sum, e) => sum + e.totalDuration, 0);
+export function SeasonSummary({ entries, days, onClose }: SeasonSummaryProps) {
+  // Days with a GPS recording are counted from the recording; planned routes on those dates add nothing.
+  const season = computeSeason(entries, days);
 
   // Favourite routes (most repeated from→to pairs)
   const routeCounts = new Map<string, { fromName: string; toName: string; count: number }>();
@@ -45,29 +48,37 @@ export function SeasonSummary({ entries, onClose }: SeasonSummaryProps) {
         </button>
       </div>
 
-      {totalRuns === 0 ? (
+      {!season.hasData ? (
         <div className="p-4 text-sm text-gray-500">
-          No runs recorded yet. Complete some routes to see your season stats.
+          Nothing recorded yet. Record a ski day on the Activity screen, or plan a route and tap "Finished", to see your season stats.
         </div>
       ) : (
         <div className="max-h-80 overflow-y-auto">
           {/* Key stats grid */}
           <div className="grid grid-cols-2 gap-px bg-gray-100">
             <div className="bg-white px-4 py-3 text-center">
-              <div className="text-2xl font-bold text-blue-900">{totalRuns}</div>
+              <div className="text-2xl font-bold text-blue-900">{season.skiDays}</div>
+              <div className="text-xs text-gray-500">Ski Days</div>
+            </div>
+            <div className="bg-white px-4 py-3 text-center">
+              <div className="text-2xl font-bold text-blue-900">{season.runs}</div>
               <div className="text-xs text-gray-500">Runs</div>
             </div>
             <div className="bg-white px-4 py-3 text-center">
-              <div className="text-2xl font-bold text-blue-900">{totalKm.toFixed(1)}</div>
+              <div className="text-2xl font-bold text-blue-900">{season.skiingKm.toFixed(1)}</div>
               <div className="text-xs text-gray-500">km Skied</div>
             </div>
             <div className="bg-white px-4 py-3 text-center">
-              <div className="text-2xl font-bold text-blue-900">{totalVertical.toLocaleString()}</div>
+              <div className="text-2xl font-bold text-blue-900">{season.vertical === null ? '–' : season.vertical.toLocaleString()}</div>
               <div className="text-xs text-gray-500">m Vertical Drop</div>
             </div>
             <div className="bg-white px-4 py-3 text-center">
-              <div className="text-2xl font-bold text-blue-900">{Math.round(totalDuration)}</div>
-              <div className="text-xs text-gray-500">min Total</div>
+              <div className="text-2xl font-bold text-blue-900">{formatDuration(season.minutes * 60_000)}</div>
+              <div className="text-xs text-gray-500">Time Total</div>
+            </div>
+            <div className="bg-white px-4 py-3 text-center">
+              <div className="text-2xl font-bold text-blue-900">{season.topSpeed === null ? '–' : Math.round(season.topSpeed)}</div>
+              <div className="text-xs text-gray-500">km/h Top Speed</div>
             </div>
           </div>
 

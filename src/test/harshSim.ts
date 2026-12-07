@@ -69,7 +69,8 @@ export interface Opts {
   doppler?: 'good' | 'junk';
 }
 
-export interface Truth { total: number; ski: number; topKmh: number; walk: number }
+/** `vertical` = metres descended while skiing; `runs` = descents (skiing legs not directly continuing an earlier skiing leg, standing aside). */
+export interface Truth { total: number; ski: number; topKmh: number; walk: number; vertical: number; runs: number }
 export interface SimFix extends GeoPosition { _t: number }
 export interface Sim { fixes: SimFix[]; truth: Truth; total: number }
 
@@ -103,13 +104,20 @@ export function simulate(legs: Leg[], o: Opts = {}): Sim {
   };
 
   // ground truth
-  const truth: Truth = { total: 0, ski: 0, topKmh: 0, walk: 0 };
+  const truth: Truth = { total: 0, ski: 0, topKmh: 0, walk: 0, vertical: 0, runs: 0 };
+  let prevKind: Kind | null = null;
+  for (const l of legs) {
+    if (l.kind === 'rest') continue;
+    if (l.ski && !(prevKind && (prevKind === 'run' || prevKind === 'cat'))) truth.runs++;
+    prevKind = l.kind;
+  }
   for (let k = 1; k < N; k++) {
     const l = legs[LG[k]];
     if (l.nofix) continue;
     const d = Math.hypot(X[k] - X[k - 1], Y[k] - Y[k - 1]);
     if (l.kind === 'walk') truth.walk += d;
     if (l.counts) { truth.total += d; if (l.ski) truth.ski += d; }
+    if (l.ski) truth.vertical += Math.max(0, -(Z[k] - Z[k - 1]));
   }
   for (let k = 50; k < N; k++) { // top speed truth: best 5 s chord inside a run leg
     const l = legs[LG[k]];

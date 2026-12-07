@@ -69,6 +69,13 @@ export interface TrackSegment {
   type: 'lift' | 'run';
 }
 
+/** A stretch of the track classified as one kind of motion: point indices `from`..`to` inclusive. */
+export interface TrackSpan {
+  type: 'lift' | 'run';
+  from: number;
+  to: number;
+}
+
 export interface SavedDay {
   track: TrackPoint[];
   maxSpeed: number;
@@ -314,6 +321,7 @@ export class TrackProcessor {
 
   // derivation
   private segments: TrackSegment[] = [];
+  private spans: TrackSpan[] = [];
   private openSeg: TrackSegment | null = null;
   private chainStart = 0;
   private distAnchor = 0;
@@ -592,6 +600,7 @@ export class TrackProcessor {
       for (let i = from; i <= k; i++) {
         this.addDistance(i, state);
         this.extendSegment(track[i - 1], track[i], state);
+        this.extendSpan(i, state);
       }
       if (state === 'run') this.updateTopSpeed(k);
     } else {
@@ -614,6 +623,18 @@ export class TrackProcessor {
     this.totalDistance += d;
     if (state === 'run') this.skiingDistance += d;
     this.distAnchor = i;
+  }
+
+  /** Index-based twin of the drawn segments: lets a finished day be summarised (runs, vertical drop). */
+  private extendSpan(i: number, type: 'lift' | 'run'): void {
+    const last = this.spans[this.spans.length - 1];
+    if (last && last.type === type && last.to === i - 1) last.to = i;
+    else this.spans.push({ type, from: i - 1, to: i });
+  }
+
+  /** The classified stretches (lifts and skiing), in order. Live objects: read them straight away. */
+  motionSpans(): readonly TrackSpan[] {
+    return this.spans;
   }
 
   private extendSegment(prev: TrackPoint, p: TrackPoint, type: 'lift' | 'run'): void {

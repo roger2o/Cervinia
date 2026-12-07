@@ -80,8 +80,8 @@ describe('useDailyActivity persistence', () => {
   it('shows a visible warning when saving fails', async () => {
     const r = setup();
     await ready(r);
-    const db = await getDayDb();
-    vi.spyOn(db, 'put').mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
+    // Days are written inside a transaction, so the failure is injected at the store.
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
     act(() => r.result.current.start());
     act(() => { fixes(10, Date.now()).forEach(r.b.emit); });
     act(() => r.result.current.stop());

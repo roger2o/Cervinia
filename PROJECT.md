@@ -75,7 +75,9 @@ Live weather data is available so skiers can plan their day accordingly.
 
 ### Run History and Season Summary
 - Log completed routes to build a personal history.
-- Season summary showing total runs, kilometres skied, vertical metres, time on the mountain, and a breakdown by difficulty.
+- Every tracked (GPS) ski day is in History automatically, one entry per date however many Start/Stop sessions it had, newest first, clearly marked "Tracked day" or "Planned route". A tracked day shows area (when known), skiing km, total km, vertical drop, recorded time, top speed and runs.
+- Deleting a tracked day deletes the real recording, after a clear confirmation. Today's day cannot be deleted while recording.
+- Season summary showing ski days, runs, kilometres skied, vertical metres, time on the mountain, season top speed, and a breakdown by difficulty. On a date with a tracked day that has at least one run, planned routes are not added to the totals again (they still count for favourites and difficulty).
 - See your three most-repeated favourite routes.
 
 ### Offline Use
@@ -229,6 +231,13 @@ Live weather data is available so skiers can plan their day accordingly.
   - What: the app tries the main Overpass server and then three mirrors, remembers the one that answered, retries a busy server once, rejects partial replies, and gives up after 90 seconds.
   - Why: the main server began refusing browser requests, so switching area failed with "Failed to fetch".
   - Deferred: a small service on our own Netlify site, which would be more reliable; to do if area switching proves flaky.
+
+### Decisions, 7 December 2026 (history from tracked days)
+- Tracked days are the source of truth for History and Season Summary; nothing is copied into the planned-route history store.
+- Each day has a small summary record (same key as the day, written in the same transaction), kept in a new `summaries` store of the `daily-activity` database (version 2; upgrade only adds the store). Days saved earlier get theirs built on first view; a day's own record is never altered while doing so.
+- Vertical drop uses run stretches only, with altitude smoothed (15 s median) and an 8 m reversal threshold; runs merge stops under 2 minutes with no lift between and ignore runs under 20 s or 100 m. Constants live in `src/utils/daySummary.ts`.
+- If an older open copy of the app (another tab or window) still holds the database, the upgrade to version 2 waits; the app says "Close other open copies of this app" and carries on by itself once that copy closes. Nothing is lost meanwhile, but saving and loading days are paused until then. This version's own connection closes itself when a later upgrade needs it.
+- Known limits: (1) when the phone gives little or no altitude, the run count is about 10-30 % too high (Bugsy's simulated figures), because skiing and lifts are then harder to tell apart; vertical drop shows "–". (2) If storage refuses to delete today's day just after it was cleared and a new recording has already started, the old day is not restored in memory.
 
 ### Decisions, 6 December 2026 (activity tracking)
 - **Tracking made reliable for a full ski day, before the owner's trip.**

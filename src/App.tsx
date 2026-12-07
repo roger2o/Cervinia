@@ -18,6 +18,8 @@ import { useGeolocation } from './hooks/useGeolocation';
 import { useDailyActivity } from './hooks/useDailyActivity';
 import { useWeather } from './hooks/useWeather';
 import { useDragSheet } from './hooks/useDragSheet';
+import { localDate } from './utils/historyItems';
+import type { AreaHint } from './utils/daySummary';
 import { getArea, registerDynamicArea } from './data/areaRegistry';
 import type { DifficultyPreference } from './types/graph';
 import { PREFERENCE_ORDER } from './data/difficultyMap';
@@ -78,6 +80,11 @@ function App() {
   }, [sharedParamsApplied]);
 
   const { graph, adjacency, geo, meta, loading, error } = useGraph(areaId);
+  // The area a tracked day is credited to (only when the track really lies inside it)
+  const trackingArea = useMemo<AreaHint | null>(
+    () => (meta && areaId && meta.id === areaId ? { id: meta.id, name: meta.name, bbox: meta.bbox } : null),
+    [meta, areaId],
+  );
   // P&L status infrastructure kept in codebase but disabled from UI
   // (no universal data source for live piste/lift status across resorts)
   const stableClosedEdgeIds = useMemo(() => new Set<string>(), []);
@@ -90,9 +97,9 @@ function App() {
   const { route, failedLeg } = useRoute(adjacency, stableWaypoints, maxDifficulty, stableClosedEdgeIds, preferEasier);
   const { bannerVisible, checkOnline } = useOffline();
   const { cachedAreaId } = useAreaCache();
-  const { entries: historyEntries, markDone, remove: removeHistory } = useHistory(areaId ?? '');
+  const { entries: historyEntries, days: trackedDays, items: historyItems, storageBlocked, markDone, remove: removeHistory } = useHistory(areaId ?? '');
   const { position: gpsPosition, watching: gpsActive, error: gpsError, toggle: toggleGps, startWatching: startGps, stopWatching: stopGps, subscribe: subscribeGps, setPublishPaused: setGpsPublishPaused } = useGeolocation();
-  const activity = useDailyActivity({ gpsActive, startGps, stopGps, subscribe: subscribeGps });
+  const activity = useDailyActivity({ gpsActive, startGps, stopGps, subscribe: subscribeGps, area: trackingArea });
   const dragSheet = useDragSheet({ resetDep: route });
   const activityDragSheet = useDragSheet({ initialState: 'collapsed' });
   const [pocketMode, setPocketMode] = useState(false);
@@ -324,7 +331,12 @@ function App() {
               onDynamicArea={handleDynamicArea}
               cachedAreaId={cachedAreaId}
               historyEntries={historyEntries}
+              trackedDays={trackedDays}
+              historyItems={historyItems}
+              lockedDate={activity.recording ? localDate(new Date()) : null}
               onDeleteHistory={removeHistory}
+              onDeleteDay={activity.deleteTrackedDay}
+              storageBlocked={storageBlocked}
               weather={weather}
               weatherLoading={weatherLoading}
               weatherError={weatherError}

@@ -260,13 +260,12 @@ describe('migrating old localStorage days', () => {
 
 describe('save failure reporting', () => {
   it('reports a full-storage error with a plain message', async () => {
-    const db = await getDayDb();
-    vi.spyOn(db, 'put').mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
+    // Days are written inside a transaction, so the failure is injected at the store.
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
     expect(await saveDay('k', day(3))).toEqual({ ok: false, message: SAVE_FULL_MESSAGE });
   });
   it('reports any other failure too', async () => {
-    const db = await getDayDb();
-    vi.spyOn(db, 'put').mockRejectedValue(new Error('denied'));
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new Error('denied'); });
     expect(await saveDay('k', day(3))).toEqual({ ok: false, message: SAVE_FAILED_MESSAGE });
   });
   it('reports failure when IndexedDB cannot be opened', async () => {
@@ -276,8 +275,7 @@ describe('save failure reporting', () => {
   });
   it('a failed save leaves the earlier saved copy untouched', async () => {
     await saveDay('k', day(3));
-    const db = await getDayDb();
-    vi.spyOn(db, 'put').mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
     expect((await saveDay('k', day(10))).ok).toBe(false);
     vi.restoreAllMocks();
     expect(okDay(await loadDay('k')).track).toHaveLength(3);
@@ -352,7 +350,7 @@ describe('deleting never destroys an unreadable copy', () => {
 describe('connection and recording flag', () => {
   it('reopens the connection after a failed save', async () => {
     const before = await getDayDb();
-    vi.spyOn(before, 'put').mockRejectedValue(new Error('connection is closing'));
+    vi.spyOn(before, 'transaction').mockImplementation(() => { throw new Error('connection is closing'); });
     expect((await saveDay('k', day(3))).ok).toBe(false);
     vi.restoreAllMocks();
     const after = await getDayDb();

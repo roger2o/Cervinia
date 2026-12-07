@@ -17,14 +17,14 @@ export function makeRandom(seed: number) {
   return { rnd, gauss };
 }
 
-export interface Truth { dist: number; skiDist: number; topKmh: number }
+export interface Truth { dist: number; skiDist: number; topKmh: number; /** metres descended while skiing */ vertical: number; /** one per lift ride followed by a descent */ runs: number }
 export interface SimDay { fixes: GeoPosition[]; truth: Truth; t0: number }
 
 export function genDay(opts: { noise?: number; noAlt?: boolean; seed?: number; hours?: number } = {}): SimDay {
   const { rnd, gauss } = makeRandom(opts.seed ?? 42);
   const t0 = Date.UTC(2026, 11, 6, 7, 0, 0);
   const fixes: GeoPosition[] = [];
-  const truth: Truth = { dist: 0, skiDist: 0, topKmh: 0 };
+  const truth: Truth = { dist: 0, skiDist: 0, topKmh: 0, vertical: 0, runs: 0 };
   let x = 0, y = 0, alt = 1800, heading = 0, t = 0, lastX = 0, lastY = 0;
   const push = (accuracy = 5, sig = opts.noise ?? 1) => {
     fixes.push({
@@ -42,13 +42,14 @@ export function genDay(opts: { noise?: number; noAlt?: boolean; seed?: number; h
       truth.dist += Math.hypot(x - lastX, y - lastY); lastX = x; lastY = y;
     }
     for (let i = 0; i < 40; i++) { t++; push(8, 2.5); } // unload / queue, stationary
+    truth.runs++;
     const runLen = 240 + Math.floor(rnd() * 120);
     let sp = 8;
     for (let i = 0; i < runLen; i++) { // run: 30-90 km/h profile
       const target = (30 + 60 * (0.5 + 0.5 * Math.sin(i / 25 + rnd()))) / 3.6;
       sp += (target - sp) * 0.2;
       heading += gauss() * 0.08;
-      x += Math.cos(heading) * sp; y += Math.sin(heading) * sp; alt -= sp * 0.25; t++; push(5);
+      x += Math.cos(heading) * sp; y += Math.sin(heading) * sp; alt -= sp * 0.25; truth.vertical += sp * 0.25; t++; push(5);
       const d = Math.hypot(x - lastX, y - lastY);
       truth.dist += d; truth.skiDist += d; truth.topKmh = Math.max(truth.topKmh, sp * 3.6);
       lastX = x; lastY = y;

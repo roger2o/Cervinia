@@ -12,7 +12,8 @@
 // no `v`: plain objects) are still read.
 
 import { openDB, type IDBPDatabase } from 'idb';
-import type { SavedDay, TrackPoint } from './trackProcessing';
+import { TrackProcessor, type SavedDay, type TrackPoint } from './trackProcessing';
+import { DAY_KEY_RE, SUMMARY_VERSION, summariseDay, type DaySummary } from './daySummary';
 
 export type { SavedDay };
 
@@ -168,20 +169,68 @@ export function decodeDay(raw: string): SavedDay | null {
 // ---- IndexedDB --------------------------------------------------------------
 
 const DB_NAME = 'daily-activity';
+const DB_VERSION = 2;
 const STORE = 'days';
+/** One small summary per day (same key as the day); see daySummary.ts. Version 2 of the database added it. */
+const SUMMARY_STORE = 'summaries';
 export const LEGACY_PREFIX = 'daily-activity-';
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
+// ---- change notifications ---------------------------------------------------
+
+const changeListeners = new Set<() => void>();
+
+/** Called after a day or its summary was written or removed. Returns the unsubscribe function. */
+export function onDaysChanged(listener: () => void): () => void {
+  changeListeners.add(listener);
+  return () => { changeListeners.delete(listener); };
+}
+
+function emitDaysChanged(): void {
+  for (const l of Array.from(changeListeners)) {
+    try { l(); } catch { /* a listener must never break storage */ }
+  }
+}
+
+// ---- blocked upgrade --------------------------------------------------------
+
+let dbBlocked = false;
+const blockedListeners = new Set<() => void>();
+function setDbBlocked(v: boolean): void {
+  if (dbBlocked === v) return;
+  dbBlocked = v;
+  for (const l of Array.from(blockedListeners)) { try { l(); } catch { /* ignore */ } }
+}
+/** True while an older open copy of the app is stopping the database from being upgraded. */
+export function isDbBlocked(): boolean { return dbBlocked; }
+export function onDbBlockedChange(listener: () => void): () => void {
+  blockedListeners.add(listener);
+  return () => { blockedListeners.delete(listener); };
+}
+
 /** Open (once) and return the days database. Rejects if IndexedDB is unavailable. */
 export function getDayDb(): Promise<IDBPDatabase> {
   if (!dbPromise) {
-    dbPromise = openDB(DB_NAME, 1, {
+    const p: Promise<IDBPDatabase> = openDB(DB_NAME, DB_VERSION, {
+      // Only ever ADDS a store: the days store and every record in it are left exactly as they are.
       upgrade(db) {
         if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+        if (!db.objectStoreNames.contains(SUMMARY_STORE)) db.createObjectStore(SUMMARY_STORE);
+      },
+      // An older copy of the app still has the database open: the upgrade waits until it closes.
+      blocked() { setDbBlocked(true); },
+      // A later upgrade must never be stuck behind this connection.
+      blocking() {
+        if (dbPromise === p) dbPromise = null;
+        void p.then((db) => db.close()).catch(() => {});
+      },
+      terminated() {
+        if (dbPromise === p) dbPromise = null;
       },
     });
-    dbPromise.catch(() => { dbPromise = null; }); // allow a retry later
+    dbPromise = p;
+    p.then(() => setDbBlocked(false), () => { setDbBlocked(false); if (dbPromise === p) dbPromise = null; }); // allow a retry later
   }
   return dbPromise;
 }
@@ -218,13 +267,43 @@ export const PARTIAL_MESSAGE = (n: number, kept: boolean) =>
     ? 'The original has been kept aside.'
     : 'A safe copy of the original could not be made yet, so nothing new is being saved for today. The app keeps trying.');
 
-/** Write an already-encoded day. Never throws; on failure the earlier copy is untouched. */
-export async function saveEncodedDay(key: string, encoded: string): Promise<SaveResult> {
+/**
+ * Write an already-encoded day. Never throws; on failure the earlier copy is untouched.
+ * The day and its summary are written in ONE transaction, so they cannot disagree.
+ * Without a summary the old one is removed (it would describe an older version of the day)
+ * and is rebuilt the next time the list is loaded.
+ */
+export async function saveEncodedDay(key: string, encoded: string, summary?: DaySummary): Promise<SaveResult> {
+  let abortable: { abort(): void } | null = null;
   try {
     const db = await getDayDb();
-    await db.put(STORE, encoded, key);
+    // The area is only known while the app has it selected: keep what an earlier save found.
+    // Best effort and read BEFORE the transaction, so a failing read can never be mistaken
+    // for a failed write (it would hide "storage is full" behind the generic message).
+    let next = summary;
+    if (next && !next.areaId) {
+      try {
+        const before = (await db.get(SUMMARY_STORE, key)) as DaySummary | undefined;
+        if (before?.areaId) next = { ...next, areaId: before.areaId, areaName: before.areaName };
+      } catch { /* no carry-over */ }
+    }
+    const tx = db.transaction([STORE, SUMMARY_STORE], 'readwrite');
+    abortable = tx;
+    const done = tx.done;
+    done.catch(() => {}); // observed through Promise.all below; avoids a stray rejection if put throws first
+    const days = tx.objectStore(STORE);
+    const sums = tx.objectStore(SUMMARY_STORE);
+    // Observed up front: if the transaction is rolled back, the requests still in flight reject.
+    const guard = (p: Promise<unknown>) => { p.catch(() => {}); return p; };
+    const ops: Promise<unknown>[] = [guard(days.put(encoded, key))];
+    if (next) ops.push(guard(sums.put(next, key)));
+    else ops.push(guard(sums.delete(key)));
+    await Promise.all([...ops, done]);
+    emitDaysChanged();
     return { ok: true };
   } catch (e) {
+    // Roll back: if a later request failed, an earlier one must not commit on its own.
+    try { abortable?.abort(); } catch { /* already finished */ }
     // The connection may be dead (the browser can close it): drop it so the
     // next attempt opens a fresh one.
     await closeDayDb();
@@ -236,14 +315,24 @@ export function saveDay(key: string, day: SavedDay): Promise<SaveResult> {
   return saveEncodedDay(key, encodeDay(day));
 }
 
-/** Remove a day from IndexedDB and any readable old localStorage copy. Never throws. */
-export async function deleteDay(key: string, storage: Storage = localStorage): Promise<void> {
+/**
+ * Remove a day (and its summary) from IndexedDB and any readable old localStorage copy.
+ * Never throws. Returns true only if the day is really gone: false means storage refused,
+ * and the day is still there. An old copy that cannot be read is deliberately kept and is not a "day".
+ */
+export async function deleteDay(key: string, storage: Storage = localStorage): Promise<boolean> {
+  let ok = true;
   try {
     // An old copy that cannot be read may be the only copy of the data: keep it.
     const raw = storage.getItem(key);
     if (raw && decodeDay(raw)) storage.removeItem(key);
-  } catch { /* ignore */ }
-  try { await (await getDayDb()).delete(STORE, key); } catch { /* ignore */ }
+  } catch { ok = false; }
+  try {
+    const tx = (await getDayDb()).transaction([STORE, SUMMARY_STORE], 'readwrite');
+    await Promise.all([tx.objectStore(STORE).delete(key), tx.objectStore(SUMMARY_STORE).delete(key), tx.done]);
+  } catch { ok = false; }
+  emitDaysChanged();
+  return ok;
 }
 
 function readLegacyRaw(key: string, storage: Storage): string | null {
@@ -266,7 +355,7 @@ async function migrateOne(key: string, storage: Storage): Promise<boolean> {
   if (!legacy || (legacy.skipped ?? 0) > 0) return false; // never convert a damaged copy; keep the original
   try {
     const db = await getDayDb();
-    const tx = db.transaction(STORE, 'readwrite');
+    const tx = db.transaction([STORE, SUMMARY_STORE], 'readwrite');
     const store = tx.objectStore(STORE);
     const existingRaw = (await store.get(key)) as string | undefined;
     const existing = existingRaw ? decodeDay(existingRaw) : null;
@@ -282,9 +371,13 @@ async function migrateOne(key: string, storage: Storage): Promise<boolean> {
       await tx.done;
       return false; // IndexedDB has more points; keep both rather than guess
     }
-    if (!covered) await store.put(encodeDay(legacy), key);
+    if (!covered) {
+      await store.put(encodeDay(legacy), key);
+      await tx.objectStore(SUMMARY_STORE).delete(key); // rebuilt lazily for the new content
+    }
     await tx.done;
     storage.removeItem(key);
+    emitDaysChanged();
     return true;
   } catch {
     return false;
@@ -361,4 +454,55 @@ export async function migrateLegacyDays(storage: Storage = localStorage): Promis
   let moved = 0;
   for (const k of keys) if (await migrateOne(k, storage)) moved++;
   return moved;
+}
+
+
+// ---- summaries --------------------------------------------------------------
+
+/**
+ * Make sure a day has a current summary. Runs in one transaction that reads the
+ * day, computes (synchronously, so the transaction stays open) and writes ONLY
+ * the summary: the day's own record is never modified. Unreadable days are skipped.
+ */
+async function ensureSummary(db: IDBPDatabase, key: string): Promise<DaySummary | null> {
+  const tx = db.transaction([STORE, SUMMARY_STORE], 'readwrite');
+  const done = tx.done;
+  done.catch(() => {});
+  const sums = tx.objectStore(SUMMARY_STORE);
+  const existing = (await sums.get(key)) as DaySummary | undefined;
+  if (existing && existing.v === SUMMARY_VERSION) { await done; return existing; }
+  const raw = (await tx.objectStore(STORE).get(key)) as string | undefined;
+  const day = raw ? decodeDay(raw) : null;
+  let built: DaySummary | null = null;
+  if (day) {
+    try { built = summariseDay(key, TrackProcessor.fromSaved(day)); } catch { built = null; }
+  }
+  if (built) {
+    // Carry an area found by an earlier version, if any.
+    if (existing?.areaId) built = { ...built, areaId: existing.areaId, areaName: existing.areaName };
+    await sums.put(built, key);
+  }
+  await done;
+  return built;
+}
+
+/**
+ * The summaries of all saved days that had real movement, oldest first. Days
+ * without a current summary (saved by an earlier version, or migrated) get one
+ * built now, one day at a time. Never throws on an unreadable day: it is skipped.
+ */
+export async function loadDaySummaries(): Promise<DaySummary[]> {
+  const db = await getDayDb();
+  const keys = ((await db.getAllKeys(STORE)) as string[]).filter((k) => DAY_KEY_RE.test(k));
+  const have = new Map<string, DaySummary>();
+  for (const s of (await db.getAll(SUMMARY_STORE)) as DaySummary[]) have.set(s.key, s);
+  const out: DaySummary[] = [];
+  for (const key of keys) {
+    let s: DaySummary | null | undefined = have.get(key);
+    if (!s || s.v !== SUMMARY_VERSION) {
+      try { s = await ensureSummary(db, key); } catch { s = null; }
+    }
+    if (s && s.meaningful) out.push(s);
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
