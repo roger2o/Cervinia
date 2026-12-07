@@ -5,7 +5,7 @@
 
 import type { Graph, GraphNode, GraphEdge, Difficulty } from '../types/graph';
 import type { AreaMeta } from '../types/area';
-import type { RawData, RawNode, BBox } from './overpassFetcher';
+import type { RawData, RawNode, BBox } from './skiDataLoader';
 
 // --- Geo utilities ---
 

@@ -218,7 +218,7 @@ export function MapView({
       />
       {/* Must match TILE_URL_TEMPLATE in services/tileCache.ts so pre-downloaded tiles are used offline */}
       <TileLayer
-        attribution='&copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>, <a href="https://openskimap.org">OpenSkiMap</a>, <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'
         url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
         maxZoom={18}
         maxNativeZoom={17}

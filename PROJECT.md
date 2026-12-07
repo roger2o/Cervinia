@@ -8,7 +8,7 @@
 
 Navigating an unfamiliar ski area is confusing and can lead to wasted time, wrong turns onto runs that are too difficult, or missed last lifts home. Meanwhile, skiers increasingly want to track their performance on the mountain -- how fast they went, how far they skied, and which pistes they covered.
 
-This app solves both problems. It works at any ski resort in the world (over 4,600 areas indexed) and serves two equally important roles:
+This app solves both problems. It works at any ski resort in the world (nearly 4,000 areas with ski data) and serves two equally important roles:
 
 1. **Activity tracker.** The default view records your ski day in real time via GPS -- showing live speed, total distance, skiing distance, and top speed (including which piste it was achieved on). At the end of the day, you can replay your route on the map.
 
@@ -55,7 +55,7 @@ Live weather data is available so skiers can plan their day accordingly.
 - Share a route with friends via WhatsApp, including a link that recreates the exact route when opened.
 
 ### Worldwide Ski Area Support
-- Works at any ski resort in the world -- over 4,600 ski areas indexed and searchable.
+- Works at any ski resort in the world -- nearly 4,000 ski areas with piste and lift data, searchable.
 - Search for any area by name; piste and lift data is fetched automatically and cached for offline use.
 - No hardcoded resort data -- all areas load dynamically.
 - Selected area is remembered across app restarts.
@@ -114,10 +114,10 @@ Live weather data is available so skiers can plan their day accordingly.
 |---|---|
 | **All routing runs in the browser, not on a server.** | This means the app works fully offline -- critical for mountain use where connectivity is unreliable. It also eliminates server costs and latency. The trade-off is that the user's device does the computation, but the ski area graphs are small enough that this completes in under one second even on mid-range phones. |
 | **Progressive Web App (PWA) rather than a native app.** | No app store submission or approval process. Users simply visit the website and can install it to their home screen. Works on both iOS and Android without maintaining two separate codebases. The trade-off is slightly less access to native device features, but GPS (the main one needed) works well in browsers. |
-| **Map and route data sourced from OpenStreetMap.** | OpenStreetMap provides free, community-maintained ski area data that is generally accurate and up to date. This avoids licensing costs and enables support for 4,600+ ski areas worldwide without pre-building data for each one. The trade-off is that data quality varies by area. |
+| **Map and route data sourced from OpenStreetMap.** | OpenStreetMap provides free, community-maintained ski area data that is generally accurate and up to date. This avoids licensing costs and enables support for about 4,000 ski areas worldwide. Since Dec 2026 the data comes via OpenSkiMap, which republishes OpenStreetMap's ski data daily. The trade-off is that data quality varies by area. |
 | **One ski area cached at a time.** | To keep storage usage reasonable on mobile devices, only one area's data is stored at a time. Switching areas replaces the cached data. This is a reasonable trade-off since skiers typically visit one resort at a time. |
-| **Data pipeline runs in the browser, not offline.** | When a user selects a new ski area, the app fetches data from OpenStreetMap and builds the routing graph directly in the browser. This eliminates the need for a developer to pre-build data for each area and is what enables worldwide coverage. The trade-off is a short loading time when first selecting an area (data is then cached for offline use). |
-| **Static hosting on Netlify (no backend server).** | The app is entirely client-side with no backend. This means zero server maintenance, zero server costs, and simple deployment. External APIs (weather, OpenStreetMap) are called directly from the browser. |
+| **Ski data prepared monthly, route map built in the browser.** | Once a month a scheduled GitHub job downloads OpenSkiMap's worldwide export and saves one small file per ski area on our own site (median 4 KB, largest 1.3 MB). When a user selects an area, the app downloads that file and builds the routing graph in the browser, then caches it for offline use. Until Dec 2026 the app asked public OpenStreetMap servers at the moment of switching; those stopped serving browsers reliably, so the data is now self-hosted. No one has to do anything by hand. |
+| **Static hosting on Netlify (no backend server).** | The app is entirely client-side with no backend. This means zero server maintenance, zero server costs, and simple deployment. External APIs (weather, map tiles) are called directly from the browser; ski data is served from our own site. |
 
 ---
 
@@ -134,11 +134,11 @@ Live weather data is available so skiers can plan their day accordingly.
 | **Offline/PWA support** | vite-plugin-pwa + Workbox | Generates the service worker that enables offline use and home-screen installation. |
 | **Local storage** | IndexedDB (via idb library) | Stores cached map data, route graphs, run history, and user preferences on the device. |
 | **Routing algorithm** | Custom implementation (Dijkstra's algorithm) | Standard shortest-path algorithm adapted for skiing (accounts for difficulty, lift times, and closures). Runs entirely in the browser. |
-| **Ski data source** | OpenStreetMap via Overpass API | Free, open data for 4,600+ ski areas worldwide. Data is fetched and graph-built in the browser on demand. |
+| **Ski data source** | OpenStreetMap, via OpenSkiMap's daily export | Refreshed monthly by `.github/workflows/refresh-ski-data.yml` running `data-pipeline/build_area_files.py`; served as static files from `public/data/areas/`. |
 | **Weather data** | Open-Meteo API | Free weather forecast service. No API key required. |
 | **Hosting** | Netlify | Free tier covers current needs. Automatic deployments from the code repository. No server to manage. |
 | **Testing** | Vitest + Testing Library | Unit and component testing to catch regressions. |
-| **Data pipeline** | TypeScript (in-browser) | The data pipeline (fetching from Overpass and building the routing graph) now runs entirely in the browser when a user selects a new ski area. No offline build step required. |
+| **Data pipeline** | Python (monthly, GitHub Actions) + TypeScript (in-browser) | Python splits the worldwide export into per-area files; the browser builds the routing graph from the area's file. |
 
 ---
 
@@ -147,7 +147,7 @@ Live weather data is available so skiers can plan their day accordingly.
 - **No user accounts or login.** The app does not collect personal information, emails, or passwords. There is no authentication system.
 - **All data stored locally on the user's device.** Run history, preferences, and cached map data are stored in the browser's local database (IndexedDB). Nothing is sent to a server.
 - **No backend server.** There is no database or server that could be breached. The app is a static website.
-- **Third-party API calls.** The app calls external services directly from the browser: OpenStreetMap/Overpass (ski data and elevation; since 23 Oct 2026 also public mirror servers, including one run by mail.ru, which receive the boundaries of the area being loaded but never the user's GPS position), Open-Meteo (weather and elevation), OpenTopoMap/ArcGIS (base map tiles), and OpenSnowMap (piste overlay tiles). These calls do not include any user-identifying information.
+- **Third-party API calls.** The app calls external services directly from the browser: OpenStreetMap/Overpass for elevation only (ski data is served from our own site since Dec 2026, so no mirror server learns which area is loaded), Open-Meteo (weather and elevation), OpenTopoMap/ArcGIS (base map tiles), and OpenSnowMap (piste overlay tiles). These calls do not include any user-identifying information.
 - **HTTPS enforced.** The app is served over HTTPS via Netlify, ensuring data in transit is encrypted.
 - **GPS data stays on device.** Location tracking data (daily activity) is stored only in the browser and never transmitted.
 - **No API keys in the client.** The external services used do not require API keys, so there are no secrets exposed in the code.
@@ -165,7 +165,7 @@ Live weather data is available so skiers can plan their day accordingly.
 | **Map tile storage** | 10-20 MB per ski area, stored on the device. |
 | **Supported screen sizes** | 320px (small phone) to 1440px (desktop). |
 | **Expected load** | This is a client-side app with no backend. There is no server load to manage. The only shared infrastructure is Netlify's CDN for serving static files, which scales automatically. |
-| **Scalability** | All 4,600+ ski areas are already available -- no action needed to add new ones. If a new area is added to OpenStreetMap, it becomes available automatically. |
+| **Scalability** | All ski areas with data are already available. Piste and lift changes in OpenStreetMap reach the app with the monthly refresh. New resorts appear only if they are in the area list (see Deferred, 5 Dec 2026). |
 
 ---
 
@@ -174,7 +174,7 @@ Live weather data is available so skiers can plan their day accordingly.
 ### Third-Party Services
 | Service | What It Provides | Risk If Unavailable |
 |---|---|---|
-| **OpenStreetMap / Overpass API** | Ski run and lift data | Data is fetched when a user selects a ski area and cached on their device. If the Overpass API goes down, already-cached areas still work. Selecting a new area would be blocked until it returns. Since 23 Oct 2026 the main server refuses browser requests, so the app falls back to public mirrors, which are slower and sometimes busy. |
+| **OpenSkiMap (OpenStreetMap data)** | Ski run and lift data | Only the monthly refresh depends on it. If OpenSkiMap is down or sends an incomplete export, the refresh stops without changing anything and the app keeps serving last month's data. |
 | **Open-Meteo** | Weather forecasts | Weather panel would show an error. All other features continue to work. No cost or API key dependency. |
 | **OpenTopoMap / ArcGIS / OpenSnowMap** | Map tile images and piste overlay | If tile servers are unreachable and tiles are not pre-cached, the map background or piste overlay would be blank. Route planning and directions still work. |
 | **Netlify** | Hosting and deployment | If Netlify has an outage, new users cannot access the app. Existing users with a cached version can continue using it offline. |
@@ -189,7 +189,7 @@ Live weather data is available so skiers can plan their day accordingly.
 
 ### Other Risks
 - **Browser compatibility.** PWA support varies by browser and operating system. iOS Safari has historically lagged behind in PWA features (e.g., limited IndexedDB storage, no push notifications).
-- **Data freshness.** Ski area data is fetched from OpenStreetMap when a user first selects an area and cached locally. If the real-world ski area changes, the cached data becomes stale. Users can clear their cache via the "Refresh App Data" menu option to re-fetch.
+- **Data freshness.** Ski area data is refreshed monthly on our site and cached on the device when a user first selects an area. If the real-world ski area changes, the cached data becomes stale. Users can clear their cache via the "Refresh App Data" menu option to re-fetch.
 - **Known dependency vulnerabilities, re-measured 2026-10-27.** 20 in total (1 critical, 13 high, 4 moderate, 2 low). **None reach the live app: the live-app count is 0.** All are in the build and test tools; the critical one is `vitest`. All 20 have a non-breaking fix, so a plain `npm audit fix` should clear them, followed by the test suite. Measured with `npm audit` right after a fresh install on the new laptop; the live-app figure is `npm audit --omit=dev`, which counts only what ships to users.
 
 ---
@@ -197,7 +197,7 @@ Live weather data is available so skiers can plan their day accordingly.
 ## 10. Current Status
 
 ### Working
-- Worldwide ski area support -- over 4,600 areas searchable, with data fetched and cached automatically.
+- Worldwide ski area support -- nearly 4,000 areas searchable, data served from our own site and cached on the device.
 - Activity tracking as the primary experience -- live speed, distance (total and skiing-only), top speed with piste identification.
 - Route planning with multi-stop waypoints, accessible via Activity/Routes mode toggle.
 - Difficulty-aware routing with five preference levels and collapsible difficulty selector.
@@ -219,7 +219,7 @@ Live weather data is available so skiers can plan their day accordingly.
 
 ### Known Limitations
 - Route planning quality depends on the completeness of OpenStreetMap data for a given ski area. Well-mapped areas (e.g., major Alpine resorts) work well; less-mapped areas may have gaps in connectivity.
-- Switching to a new ski area takes about 20-30 seconds, because the data now comes from slower backup servers (see Open Questions).
+- Ski data is up to a month old (decision 5 Dec 2026: pistes and lifts rarely change). OpenSkiMap leaves out lifts that OpenStreetMap does not tag with a lift type (e.g. Plan Maison chairlift in Cervinia) and goods-only lifts.
 - The graph-building step when first selecting an area can take a few seconds on slower devices or large areas.
 
 ### Decisions, 23 October 2026
@@ -231,6 +231,11 @@ Live weather data is available so skiers can plan their day accordingly.
   - What: the app tries the main Overpass server and then three mirrors, remembers the one that answered, retries a busy server once, rejects partial replies, and gives up after 90 seconds.
   - Why: the main server began refusing browser requests, so switching area failed with "Failed to fetch".
   - Deferred: a small service on our own Netlify site, which would be more reliable; to do if area switching proves flaky.
+
+### Decisions, 8 December 2026 (release)
+- **Ski data, tracking and history changes released together** (Roger: "go live"), so a friend can try the normal app on a real ski day. The version before this release is commit `ad5737a`; going back to it would hide days recorded in the new version.
+- Known limits found in the last review, all needing the phone's storage to fail first, left for a later update: (1) deleting today and pressing Start before a refused delete is reported can lose the old recording; (2) a Reset that storage refuses looks successful, and the day returns on reopening; (3) a retried save can replace a newer one, which could cost a finished day its last points.
+- Release no code during a ski trip: a new version reloads the app, which stops a recording.
 
 ### Decisions, 7 December 2026 (history from tracked days)
 - Tracked days are the source of truth for History and Season Summary; nothing is copied into the planned-route history store.
@@ -247,6 +252,13 @@ Live weather data is available so skiers can plan their day accordingly.
   - Deferred: lowering GPS accuracy on lifts to save battery (owner decided against it); measuring real battery drain on a ski day.
   - Known limits: slow beginner skiing and flat paths from a standstill read low; a phone whose own speed reading runs high would show a high top speed.
 
+### Decisions, 5 December 2026
+- **Ski data is now prepared monthly and served from our own site.**
+  - What: a scheduled GitHub job, on the 1st of each month, downloads OpenSkiMap's worldwide piste and lift export, builds one file per ski area, and commits it, which redeploys the site. The app loads the area's file instead of asking public data servers. Areas with no pistes or lifts are left out of the search list. Every area now has a unique id.
+  - Why: switching area failed again ("Could not reach any map data server"). Checked on 5 Dec: the main OpenStreetMap server blocks browsers and also blocks Netlify's servers, so a relay on our site could not work; two of the three backup servers had their databases down and the third failed about half the time. OpenSkiMap's data matched the old source closely (Matterhorn: 443 of 445 pistes, same difficulty scale, identical shapes). Monthly is enough because new pistes and lifts are rare (Roger).
+  - The monthly job (`.github/workflows/refresh-ski-data.yml`) was added on 8 Dec 2026, once the laptop's GitHub login was given permission to add scheduled jobs. It starts running only when this work is on master, and has not yet run on GitHub: start it once by hand from the Actions tab after release to confirm it works.
+  - Deferred: whether to rebuild the ski area list itself from OpenSkiMap, which would add new resorts; live open/closed status remains out (no reliable worldwide source).
+
 ---
 
 ## 11. Open Questions
@@ -260,5 +272,5 @@ Live weather data is available so skiers can plan their day accordingly.
 - **OpenStreetMap data quality feedback loop.** For less-mapped areas, routing quality can be poor. Is there a way to let users flag data issues or contribute corrections from within the app?
 - **Activity data export.** Skiers may want to export their tracked days (e.g., GPX format) for use in other apps or for personal records. Is this planned?
 - **UI consistency and colour palette.** The skiing colour coding (blue/red/black runs) is a fixed domain convention and stays as-is. The UI palette (buttons, panels, controls, stat cards) is separate and currently hardcoded per component. This is a gap against the shared `ui-consistency` skill. Consolidate the UI palette to a shared file (`src/lib/colors.ts`) with mobile-optimised contrast for outdoor daylight readability — this matters more on Cervinia than on the desktop-first projects because users view the app in bright sunlight with gloves on. Best addressed opportunistically.
-- **Map data server reliability (added 23 Oct 2026).** The main OpenStreetMap data server began refusing browser requests in 2026; the app now falls back to public mirrors, which are slower (about 20 seconds per area) and sometimes busy. A small service on our own Netlify site that identifies the app properly to the main server would be more reliable. Recommended if switching areas proves flaky.
+- **Map data server reliability (added 23 Oct 2026). Resolved 5 Dec 2026** by self-hosting the ski data, see the decision of that date.
 - **Offline map download (added 23 Oct 2026).** Downloads cover only zoom levels near the default view, so close-up detail can be blank offline. OpenTopoMap's usage policy on bulk downloading has not been checked.
