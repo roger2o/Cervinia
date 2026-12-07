@@ -1,0 +1,47 @@
+# Monthly refresh of the pistes and lifts the app serves.
+# Downloads OpenSkiMap's worldwide export, rebuilds one file per ski area
+# (data-pipeline/build_area_files.py) and commits the result to master,
+# which makes Netlify deploy the updated files. Runs on the 1st of each month,
+# and can be started by hand from the GitHub Actions tab.
+name: Refresh ski data
+
+on:
+  schedule:
+    - cron: '17 3 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-ski-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test the build script
+        run: python3 -m unittest discover data-pipeline
+      - name: Build area files
+        run: python3 data-pipeline/build_area_files.py
+      - name: Commit if anything changed
+        run: |
+          git add -A public/data/areas public/data/ski-areas.json data-pipeline/last_build.json
+          if git diff --cached --quiet; then
+            echo "No changes in the ski data this month."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Monthly refresh of pistes and lifts from OpenSkiMap"
+          # Someone may have pushed to master during the run
+          git pull --rebase origin master
+          git push
