@@ -38,7 +38,7 @@ Live weather data is available so skiers can plan their day accordingly.
 - View your track on the map, colour-coded to distinguish skiing from lift rides.
 - Replay your day as an animation at various speeds.
 - Keeps the screen on while recording (phones stop giving web apps a location when the screen locks), with a warning if the phone refuses.
-- Pocket mode: a black screen that keeps recording, saves power on most modern phones, and needs a press-and-hold to leave; warnings still show on it.
+- Pocket mode: a black screen that keeps recording, saves power on most modern phones, and needs a press-and-hold to leave; warnings still show on it. It says in big letters not to turn the screen off, because that stops the recording.
 - Ignores bad GPS readings, does not count GPS wobble while standing as distance, and uses the phone's own speed reading for top speed when it agrees with the track.
 - Shows how many times tracking was interrupted (screen locked, app closed, signal lost); a deliberate Stop and Start does not count.
 - Each day is saved compactly in the phone's database every 30 seconds and when the app is hidden; a failed save is shown, never ignored, and a day that cannot be read is kept aside rather than overwritten.

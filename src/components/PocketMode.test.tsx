@@ -13,6 +13,12 @@ describe('PocketMode', () => {
     expect(screen.getByText('12.3 km')).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toHaveStyle({ backgroundColor: 'rgb(0, 0, 0)' });
   });
+  it('says clearly not to turn the screen off, and why', () => {
+    render(<PocketMode getSummary={summary} onExit={() => {}} />);
+    expect(screen.getByText("Don't turn the screen off!")).toBeInTheDocument();
+    expect(screen.getByText(/it stops the recording/i)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/don't turn the screen off/i);
+  });
   it('a quick tap does not exit', () => {
     vi.useFakeTimers();
     const onExit = vi.fn();

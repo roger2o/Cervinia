@@ -4,6 +4,8 @@ import { memo, useEffect, useRef, useState } from 'react';
 export const POCKET_EXIT_HOLD_MS = 1500;
 /** Dim but readable on pure black: contrast about 5.6:1 (AA needs 4.5:1). */
 const DIM = '#808690';
+/** The message under the headline: a little brighter than DIM, contrast about 12:1. */
+const LIGHT = '#c0c5cc';
 /** Warnings: amber on black, contrast about 12:1. */
 const WARN = '#fbbf24';
 /** The numbers on screen refresh this rarely, to save battery. */
@@ -99,11 +101,21 @@ export const PocketMode = memo(function PocketMode({ getSummary, notices = [], o
       role="dialog"
       aria-modal="true"
       aria-label="Pocket mode"
-      aria-describedby="pocket-mode-hint"
-      className="fixed inset-0 z-[20000] flex flex-col items-center justify-center gap-10 select-none"
+      aria-describedby="pocket-mode-screen-on pocket-mode-hint"
+      className="fixed inset-0 z-[20000] flex flex-col items-center justify-center gap-8 [@media(max-height:620px)]:gap-3 px-4 select-none"
       style={{ backgroundColor: '#000000', touchAction: 'none', overscrollBehavior: 'none' }}
       onContextMenu={(e) => e.preventDefault()}
     >
+      {/* The power button cannot be blocked, and a locked phone gives a web app no location. */}
+      <div id="pocket-mode-screen-on" className="text-center space-y-3 [@media(max-height:620px)]:space-y-1 max-w-sm landscape:max-w-2xl">
+        <div className="text-4xl [@media(max-height:620px)]:text-3xl font-extrabold uppercase leading-tight" style={{ color: WARN }}>
+          Don't turn the screen off!
+        </div>
+        <div className="text-lg [@media(max-height:620px)]:text-base" style={{ color: LIGHT }}>
+          It stops the recording. Just slip your phone in your pocket and go catch some powder! <span aria-hidden="true">❄️⛷️</span>
+        </div>
+      </div>
+
       <div className="text-center space-y-2">
         {view.staleMin > 0 ? (
           <div className="text-base" style={{ color: WARN }}>
