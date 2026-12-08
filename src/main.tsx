@@ -1,10 +1,11 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { registerSW } from 'virtual:pwa-register'
 import './index.css'
 import App from './App.tsx'
+import { startUpdateWatcher } from './utils/appUpdate'
 
-registerSW({ immediate: true })
+// The page registers the service worker and decides when an update may reload it (never mid-recording)
+if (import.meta.env.PROD) startUpdateWatcher()
 
 // CARTO tiles were replaced by OpenTopoMap; free the space their old cache used
 if ('caches' in window) caches.delete('ski-carto-tiles').catch(() => {})

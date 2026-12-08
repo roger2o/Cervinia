@@ -21,6 +21,7 @@ import {
   type LoadResult,
 } from '../utils/trackStorage';
 import { summariseDay, type AreaHint, type DaySummary } from '../utils/daySummary';
+import { registerReloadGuard } from '../utils/appUpdate';
 
 export type { TrackPoint, TrackSegment };
 
@@ -36,6 +37,9 @@ export const LOAD_SLOW_MESSAGE =
 
 export const HELD_MESSAGE =
   "A day's track could not be written to storage yet and is only held in memory. The app keeps trying; keep it open until this message goes away.";
+
+export const RESET_FAILED_MESSAGE =
+  "Storage refused to clear today's day, so the day was kept (nothing was lost) and anything recorded since is saved with it. Try Reset again later.";
 
 export function dateKey(d: Date = new Date()): string {
   return `daily-activity-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -70,6 +74,7 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
   const [loadError, setLoadError] = useState<string | null>(null);
   const [killedNotice, setKilledNotice] = useState<string | null>(null);
   const [held, setHeld] = useState(false);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [dbBlocked, setDbBlocked] = useState(isDbBlocked);
   const [showOnMap, setShowOnMap] = useState(false);
   const [replayIndex, setReplayIndex] = useState(0);
@@ -107,6 +112,10 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
   const cancelCount = (key: string) => cancelRef.current.get(key) ?? 0;
   const bumpCancel = (key: string) => { cancelRef.current.set(key, cancelCount(key) + 1); };
   const saveChainRef = useRef<Promise<unknown>>(Promise.resolve());
+  /** Saves, retries and deletes queued or running; an app update waits until this is 0. */
+  const inFlightRef = useRef(0);
+  /** Always the latest rolloverIfNeeded (it is defined after the code that needs it). */
+  const rolloverRef = useRef<() => boolean>(() => false);
   const startedAtRef = useRef<number | null>(null);
   const rafRef = useRef<number>(0);
   const replayStartRef = useRef<number>(0);
@@ -124,6 +133,14 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
     if (!force && p.version === publishedVersionRef.current) return;
     publishedVersionRef.current = p.version;
     setSnap(p.snapshot());
+  }, []);
+
+  /** Run a storage job after everything queued before it; never rejects the chain. */
+  const enqueue = useCallback(<T,>(job: () => Promise<T>): Promise<T> => {
+    inFlightRef.current++;
+    const run = saveChainRef.current.then(job).finally(() => { inFlightRef.current--; });
+    saveChainRef.current = run.then(() => undefined, () => undefined);
+    return run;
   }, []);
 
   /**
@@ -152,7 +169,7 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
       return;
     }
     const cancelled = cancelCount(key);
-    saveChainRef.current = saveChainRef.current.then(async () => {
+    void enqueue(async () => {
       if (cancelled !== cancelCount(key)) return; // deleted or reset while this save was waiting
       const result = await saveEncodedDay(key, encoded, summary);
       if (cancelled !== cancelCount(key)) return; // this date was deleted or reset meanwhile
@@ -171,7 +188,7 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
         }
       }
     });
-  }, [syncHeld]);
+  }, [syncHeld, enqueue]);
 
   /**
    * Housekeeping retries: make a safe copy of unreadable records (saves resume
@@ -191,8 +208,10 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
       if (blockedRef.current.has(key) || writingRef.current.has(key)) continue;
       writingRef.current.add(key);
       const cancelled = cancelCount(key);
-      saveChainRef.current = saveChainRef.current.then(async () => {
-        if (cancelled !== cancelCount(key)) { // deleted while this retry was waiting
+      void enqueue(async () => {
+        // Deleted while this retry was waiting, or replaced by a newer copy (a newer save of this
+        // date succeeded or was held meanwhile): the older copy must never be written over it.
+        if (cancelled !== cancelCount(key) || deferredRef.current.get(key) !== held) {
           writingRef.current.delete(key);
           return;
         }
@@ -206,10 +225,10 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
         }
       });
     }
-  }, [syncHeld]);
+  }, [syncHeld, enqueue]);
 
-  /** Clear the in-memory day and (unless `keepStored`) delete its stored copy. Returns the processor that was cleared. */
-  const performReset = useCallback((key: string, keepStored = false): TrackProcessor => {
+  /** Clear the in-memory day (nothing is deleted from storage here). Returns the processor that was cleared. */
+  const performReset = useCallback((key: string): TrackProcessor => {
     bumpCancel(key);
     deferredRef.current.delete(key);
     syncHeld();
@@ -222,12 +241,88 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
     killedFlagRef.current = false;
     setReplayIndex(0);
     setReplayPlaying(false);
-    // A record that could not be read (and has no safe copy) is never deleted.
-    if (!keepStored && !blockedRef.current.has(key)) {
-      saveChainRef.current = saveChainRef.current.then(() => deleteDay(key)).then(() => undefined);
-    }
     return old;
   }, [publish, syncHeld]);
+
+  /**
+   * A day is in memory and ready: apply a Start pressed meanwhile, merge the points received
+   * meanwhile (never dropped), and save them. Used after a load and after a delete or reset.
+   */
+  const adoptDay = useCallback((key: string, wasRecording: boolean) => {
+    const proc = processorRef.current;
+    setLoaded(true);
+    // If the saved day says it was still recording, the app was killed rather
+    // than stopped: the gap since then is a real interruption, and the next
+    // Start must not hide it.
+    killedFlagRef.current = wasRecording;
+    if (wasRecording && proc.track.length > 0) {
+      const last = new Date(proc.track[proc.track.length - 1].timestamp);
+      const hhmm = last.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setKilledNotice(`Recording stopped when the app closed at ${hhmm}.`);
+    } else {
+      setKilledNotice(null);
+    }
+
+    if (sessionStartPendingRef.current) {
+      if (!killedFlagRef.current) proc.markSessionStart();
+      killedFlagRef.current = false;
+      setKilledNotice(null);
+      sessionStartPendingRef.current = false;
+    }
+    // Fixes that arrived while waiting are merged, never dropped. If midnight passed meanwhile,
+    // the ones after it belong to the new day and stay buffered for it.
+    let buffered = bufferRef.current;
+    bufferRef.current = [];
+    if (key !== dateKey()) {
+      bufferRef.current = buffered.filter((f) => dateKey(new Date(f.timestamp)) > key);
+      buffered = buffered.filter((f) => dateKey(new Date(f.timestamp)) <= key);
+    }
+    for (const f of buffered) proc.addFix(f);
+    if (buffered.length > 0 && !recordingRef.current) proc.endSession();
+    if (buffered.length > 0) proc.savedVersion = -1; // has unsaved points
+    publish(true);
+    if (!recordingRef.current && proc.version !== proc.savedVersion) {
+      queueSave(key, proc, true); // nothing else will save these before the app is closed
+    }
+    rolloverRef.current(); // no-op unless the date has changed meanwhile
+  }, [publish, queueSave]);
+
+  /**
+   * Clear today's day AND delete its stored copy, safely. New points and a Start pressed while
+   * storage is still answering wait in the same buffer as during loading, so nothing is saved
+   * over a day that may still exist. When storage answers:
+   *  - deleted: the buffered points start the new day;
+   *  - refused: the old day is put back and the buffered points are added to it (nothing lost).
+   * Returns whether the day is really gone. A record that could not be read is never deleted.
+   */
+  const clearToday = useCallback(async function clearToday(key: string): Promise<boolean> {
+    const cleared = performReset(key);
+    if (blockedRef.current.has(key)) {
+      adoptDay(key, false);
+      return true;
+    }
+    loadedRef.current = false; // the gate: fixes and Start are buffered until storage answers
+    const gone = await enqueue(() => deleteDay(key));
+    loadedRef.current = true;
+    if (!gone) {
+      cleared.savedVersion = -1; // written again with whatever is added to it
+      processorRef.current = cleared;
+    }
+    if (pendingResetRef.current) {
+      // Reset was pressed again while waiting: it applies to the day as it now stands.
+      pendingResetRef.current = false;
+      const again = await clearToday(key);
+      setResetNotice(again ? null : RESET_FAILED_MESSAGE);
+      return again;
+    }
+    adoptDay(key, false);
+    return gone;
+  }, [performReset, adoptDay, enqueue]);
+
+  /** Reset: clear today's day and tell the user honestly if storage refused. */
+  const resetToday = useCallback((key: string) => {
+    void clearToday(key).then((gone) => setResetNotice(gone ? null : RESET_FAILED_MESSAGE));
+  }, [clearToday]);
 
   const finishLoad = useCallback((result: Exclude<LoadResult, { status: 'error' }>, key: string) => {
     let proc: TrackProcessor;
@@ -253,44 +348,16 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
     setLoadNotice(notice);
 
     // A Reset pressed while loading is applied FIRST, to the day that has just
-    // been read; fixes recorded after it (e.g. after a Start) are merged afterwards.
+    // been read; fixes recorded after it (e.g. after a Start) are merged once storage has answered.
     if (pendingResetRef.current) {
       pendingResetRef.current = false;
-      performReset(key);
-      proc = processorRef.current;
-      wasRecording = false;
+      setLoaded(false); // "loaded" again once the reset has been answered and the points merged
+      resetToday(key);
       if (blockedRef.current.has(key)) setLoadNotice(notice);
+      return;
     }
-
-    // If the saved day says it was still recording, the app was killed rather
-    // than stopped: the gap since then is a real interruption, and the next
-    // Start must not hide it.
-    killedFlagRef.current = wasRecording;
-    if (wasRecording && proc.track.length > 0) {
-      const last = new Date(proc.track[proc.track.length - 1].timestamp);
-      const hhmm = last.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setKilledNotice(`Recording stopped when the app closed at ${hhmm}.`);
-    } else {
-      setKilledNotice(null);
-    }
-
-    if (sessionStartPendingRef.current) {
-      if (!killedFlagRef.current) proc.markSessionStart();
-      killedFlagRef.current = false;
-      setKilledNotice(null);
-      sessionStartPendingRef.current = false;
-    }
-    // Fixes that arrived while loading are merged, never dropped.
-    const buffered = bufferRef.current;
-    bufferRef.current = [];
-    for (const f of buffered) proc.addFix(f);
-    if (buffered.length > 0 && !recordingRef.current) proc.endSession();
-    if (buffered.length > 0) proc.savedVersion = -1; // has unsaved points
-    publish(true);
-    if (buffered.length > 0 && !recordingRef.current) {
-      queueSave(key, proc, true); // nothing else will save these before the app is closed
-    }
-  }, [publish, performReset, queueSave]);
+    adoptDay(key, wasRecording);
+  }, [adoptDay, resetToday]);
 
   const beginLoad = useCallback((key: string) => {
     loadedRef.current = false;
@@ -338,6 +405,8 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
     beginLoad(key);
     return true;
   }, [beginLoad, publish, queueSave]);
+
+  useEffect(() => { rolloverRef.current = rolloverIfNeeded; }, [rolloverIfNeeded]);
 
   const saveNow = useCallback((force = false) => {
     if (!loadedRef.current) return;
@@ -411,6 +480,19 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
       saveNow();
     };
   }, [saveNow, rolloverIfNeeded, retryAside]);
+
+  /**
+   * Whether the page may be reloaded for an app update right now: nothing is recording, nothing
+   * is queued, running, buffered or held only in memory, and the saved day has loaded.
+   * Read live (never cached), so it is exactly right when the update module asks.
+   */
+  const isSafeToReload = useCallback((): boolean => {
+    const p = processorRef.current;
+    return !recordingRef.current && loadedRef.current && !pendingResetRef.current &&
+      !sessionStartPendingRef.current && bufferRef.current.length === 0 &&
+      inFlightRef.current === 0 && deferredRef.current.size === 0 && p.version === p.savedVersion;
+  }, []);
+  useEffect(() => registerReloadGuard(isSafeToReload), [isSafeToReload]);
 
   // Replay animation
   useEffect(() => {
@@ -500,13 +582,13 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
       pendingResetRef.current = true;
       return;
     }
-    performReset(dayKeyRef.current);
-  }, [performReset]);
+    resetToday(dayKeyRef.current);
+  }, [resetToday]);
 
   /**
    * Delete a saved day (its recording and its summary) and say honestly what happened.
    * Today's day cannot be deleted while recording; when stopped, the in-memory day is cleared
-   * first (so no save can bring it back) and put back if storage refuses the delete.
+   * first (so no save can bring it back) and put back, with anything recorded meanwhile, if storage refuses the delete.
    * A damaged record that is deliberately kept is never reported as deleted.
    */
   const deleteTrackedDay = useCallback(async (date: string): Promise<DeleteDayResult> => {
@@ -516,32 +598,20 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
     if (isToday && recordingRef.current) return 'recording';
     if (blockedRef.current.has(key)) return 'kept';
     if (isToday && !loadedRef.current) return 'failed'; // not read yet: do not delete what cannot be seen
-    const cleared = isToday ? performReset(key, true) : null;
+    if (isToday) return (await clearToday(key)) ? 'deleted' : 'failed';
     // Saves queued earlier finish first. An earlier day's unsaved copy is only let go, and
     // saves still waiting are only cancelled, once storage confirms the day is deleted.
-    const run = saveChainRef.current.then(async () => {
-      const gone = await deleteDay(key);
-      if (gone && !isToday) {
+    const gone = await enqueue(async () => {
+      const ok = await deleteDay(key);
+      if (ok) {
         bumpCancel(key);
         deferredRef.current.delete(key);
         syncHeld();
       }
-      return gone;
+      return ok;
     });
-    saveChainRef.current = run.then(() => undefined);
-    const ok = await run;
-    if (ok) return 'deleted';
-    // Storage refused: keep the day. If midnight passed meanwhile, save it under its own date;
-    // otherwise put the in-memory day back if nothing new has started.
-    if (cleared && key !== dayKeyRef.current) {
-      queueSave(key, cleared, true);
-    } else if (cleared && processorRef.current.version === 0 && processorRef.current.track.length === 0) {
-      cleared.savedVersion = -1;
-      processorRef.current = cleared;
-      publish(true);
-    }
-    return 'failed';
-  }, [rolloverIfNeeded, performReset, queueSave, syncHeld, publish]);
+    return gone ? 'deleted' : 'failed';
+  }, [rolloverIfNeeded, clearToday, enqueue, syncHeld]);
 
   const startReplay = useCallback(() => {
     if (track.length < 2) return;
@@ -576,7 +646,7 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
     saveError,
     storageNotice: dbBlocked ? DB_BLOCKED_MESSAGE : loadError ?? (loadSlow ? LOAD_SLOW_MESSAGE : loadNotice),
     /** Other warnings about storage: an earlier day still only in memory, and the killed-app notice. */
-    extraNotices: [held ? HELD_MESSAGE : null, killedNotice].filter((n): n is string => !!n),
+    extraNotices: [held ? HELD_MESSAGE : null, resetNotice, killedNotice].filter((n): n is string => !!n),
     getSummary,
     setUiPaused,
     showOnMap,

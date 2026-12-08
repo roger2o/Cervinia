@@ -11,6 +11,8 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      // src/utils/appUpdate.ts registers the worker itself; nothing else may register or reload.
+      injectRegister: false,
       manifest: {
         name: 'Snow Day Manager',
         short_name: 'Snow Day',

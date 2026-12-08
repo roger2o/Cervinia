@@ -209,7 +209,7 @@ Live weather data is available so skiers can plan their day accordingly.
 - Weather forecast panel (current conditions and 7-day forecast).
 - Route sharing via WhatsApp.
 - Offline operation (cached route data and pre-downloadable map tiles).
-- PWA installable to home screen with automatic update detection.
+- PWA installable to home screen; updates are picked up automatically and applied only when no recording is at risk.
 - Deployed and hosted on Netlify.
 - Mobile-optimised layout with compact controls and reliable GPS/legend display.
 
@@ -234,15 +234,18 @@ Live weather data is available so skiers can plan their day accordingly.
 
 ### Decisions, 8 December 2026 (release)
 - **Ski data, tracking and history changes released together** (Roger: "go live"), so a friend can try the normal app on a real ski day. The version before this release is commit `ad5737a`; going back to it would hide days recorded in the new version.
-- Known limits found in the last review, all needing the phone's storage to fail first, left for a later update: (1) deleting today and pressing Start before a refused delete is reported can lose the old recording; (2) a Reset that storage refuses looks successful, and the day returns on reopening; (3) a retried save can replace a newer one, which could cost a finished day its last points.
-- Release no code during a ski trip: a new version reloads the app, which stops a recording.
+- **Updates no longer interrupt a recording** (made after the release above). The app registers its own updater and reloads onto a new version only when it is safe: not recording, nothing waiting to be saved or deleted, no day held only in memory, and today's saved day loaded. If it is not safe, the update waits and is applied once it is (for example after Stop, once that save has really succeeded). The first-ever install never reloads. A phone that is not reloaded still gets the new version at its next launch. Each open copy decides for itself, and where service workers do not exist nothing changes. "Refresh App Data" still reloads straight away, as before.
+  - Limit: the phone's installed version at the time of this change still reloads on its own when the update that brings this fix arrives, with no checks. Only updates after that one are protected. So still release nothing during a ski trip, unless the owner's phone has already received this version.
+  - Limit: if a save fails after Stop (storage full or refusing), the update waits; the save is retried when the app is hidden or shown again, not on a timer.
+- Three storage problems found in the last review are fixed. (1) Deleting today and pressing Start before storage answers: new points now wait, as during loading, and are added to the old day if the delete is refused, or start the new day if it succeeds; Stop, hiding the app, Reset and midnight in that window are covered. (2) A Reset that storage refuses now tells the user, keeps the day, and keeps points recorded afterwards. (3) A retried older copy can no longer replace a newer saved one.
+  - Limits that remain: while storage is still answering a delete or Reset (normally a fraction of a second), points are only in memory, so closing the app in that instant would lose them. These fixes are tested on a simulated phone store, not on a real phone.
 
 ### Decisions, 7 December 2026 (history from tracked days)
 - Tracked days are the source of truth for History and Season Summary; nothing is copied into the planned-route history store.
 - Each day has a small summary record (same key as the day, written in the same transaction), kept in a new `summaries` store of the `daily-activity` database (version 2; upgrade only adds the store). Days saved earlier get theirs built on first view; a day's own record is never altered while doing so.
 - Vertical drop uses run stretches only, with altitude smoothed (15 s median) and an 8 m reversal threshold; runs merge stops under 2 minutes with no lift between and ignore runs under 20 s or 100 m. Constants live in `src/utils/daySummary.ts`.
 - If an older open copy of the app (another tab or window) still holds the database, the upgrade to version 2 waits; the app says "Close other open copies of this app" and carries on by itself once that copy closes. Nothing is lost meanwhile, but saving and loading days are paused until then. This version's own connection closes itself when a later upgrade needs it.
-- Known limits: (1) when the phone gives little or no altitude, the run count is about 10-30 % too high (Bugsy's simulated figures), because skiing and lifts are then harder to tell apart; vertical drop shows "–". (2) If storage refuses to delete today's day just after it was cleared and a new recording has already started, the old day is not restored in memory.
+- Known limits: (1) when the phone gives little or no altitude, the run count is about 10-30 % too high (Bugsy's simulated figures), because skiing and lifts are then harder to tell apart; vertical drop shows "–". (2) Fixed on 8 Dec 2026: if storage refuses to delete today's day, the old day is now restored together with any new recording.
 
 ### Decisions, 6 December 2026 (activity tracking)
 - **Tracking made reliable for a full ski day, before the owner's trip.**
