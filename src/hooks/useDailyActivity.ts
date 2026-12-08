@@ -41,6 +41,9 @@ export const HELD_MESSAGE =
 export const RESET_FAILED_MESSAGE =
   "Storage refused to clear today's day, so the day was kept (nothing was lost) and anything recorded since is saved with it. Try Reset again later.";
 
+export const CLEAR_SLOW_MESSAGE =
+  "This phone's storage is not answering. New points are only held in memory and nothing can be saved yet. Keep the app open until this message goes away.";
+
 export function dateKey(d: Date = new Date()): string {
   return `daily-activity-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
@@ -75,6 +78,7 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
   const [killedNotice, setKilledNotice] = useState<string | null>(null);
   const [held, setHeld] = useState(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [clearSlow, setClearSlow] = useState(false);
   const [dbBlocked, setDbBlocked] = useState(isDbBlocked);
   const [showOnMap, setShowOnMap] = useState(false);
   const [replayIndex, setReplayIndex] = useState(0);
@@ -302,9 +306,13 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
       return true;
     }
     loadedRef.current = false; // the gate: fixes and Start are buffered until storage answers
+    const slowTimer = setTimeout(() => setClearSlow(true), LOAD_TIMEOUT_MS);
     const gone = await enqueue(() => deleteDay(key));
+    clearTimeout(slowTimer);
+    setClearSlow(false);
     loadedRef.current = true;
     if (!gone) {
+      cleared.endSession(); // a Reset while recording: keep its last, still unconfirmed points too
       cleared.savedVersion = -1; // written again with whatever is added to it
       processorRef.current = cleared;
     }
@@ -455,12 +463,14 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
     return () => clearInterval(id);
   }, [retryAside]);
 
-  // Save every 30 s while recording
+  // Save every 30 s while recording, and after Stop for as long as a failed save still needs retrying
   useEffect(() => {
-    if (!recording) return;
-    const id = setInterval(() => saveNow(), SAVE_INTERVAL_MS);
+    const id = setInterval(() => {
+      const p = processorRef.current;
+      if (recordingRef.current || p.version !== p.savedVersion) saveNow();
+    }, SAVE_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [recording, saveNow]);
+  }, [recording, saveNow]); // `recording`: the 30 s are counted from Start
 
   // Save when the page is hidden or closed (and on unmount); check the date when it returns.
   useEffect(() => {
@@ -646,7 +656,7 @@ export function useDailyActivity({ gpsActive, startGps, stopGps, subscribe, area
     saveError,
     storageNotice: dbBlocked ? DB_BLOCKED_MESSAGE : loadError ?? (loadSlow ? LOAD_SLOW_MESSAGE : loadNotice),
     /** Other warnings about storage: an earlier day still only in memory, and the killed-app notice. */
-    extraNotices: [held ? HELD_MESSAGE : null, resetNotice, killedNotice].filter((n): n is string => !!n),
+    extraNotices: [held ? HELD_MESSAGE : null, clearSlow ? CLEAR_SLOW_MESSAGE : null, resetNotice, killedNotice].filter((n): n is string => !!n),
     getSummary,
     setUiPaused,
     showOnMap,

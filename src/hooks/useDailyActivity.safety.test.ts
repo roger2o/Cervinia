@@ -2,9 +2,9 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { deleteDB } from 'idb';
-import { useDailyActivity, dateKey, RESET_FAILED_MESSAGE, HELD_MESSAGE } from './useDailyActivity';
+import { useDailyActivity, dateKey, RESET_FAILED_MESSAGE, HELD_MESSAGE, CLEAR_SLOW_MESSAGE, LOAD_TIMEOUT_MS, SAVE_INTERVAL_MS } from './useDailyActivity';
 import { closeDayDb, getDayDb, loadDay, saveDay } from '../utils/trackStorage';
-import { startUpdateWatcher } from '../utils/appUpdate';
+import { isSafeToReload, startUpdateWatcher } from '../utils/appUpdate';
 import { fakeWorker } from '../test/fakeWorker';
 import type { GeoPosition } from './useGeolocation';
 
@@ -328,5 +328,96 @@ describe('app update and recording', () => {
     await ready(r);
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     stop();
+  });
+});
+
+describe('storage that fails or stops answering', () => {
+  /** Runs the hook's interval callbacks of the given length by hand (no 30 s wait). */
+  function captureIntervals() {
+    const real = globalThis.setInterval;
+    const live = new Map<unknown, () => void>();
+    vi.spyOn(globalThis, 'setInterval').mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      const id = real(fn, ms, ...rest as []);
+      if (ms === SAVE_INTERVAL_MS) live.set(id, fn);
+      return id;
+    }) as typeof setInterval);
+    const realClear = globalThis.clearInterval;
+    vi.spyOn(globalThis, 'clearInterval').mockImplementation(((id: never) => { live.delete(id); realClear(id); }) as typeof clearInterval);
+    return () => live.forEach((fn) => fn());
+  }
+
+  it('a save that failed at Stop is retried on the timer, without hiding the app', async () => {
+    const tick = captureIntervals();
+    const r = setup();
+    await ready(r);
+    let failing = true;
+    const real = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...a: [unknown, IDBValidKey?]) {
+      if (failing) throw new DOMException('full', 'QuotaExceededError');
+      return real.apply(this, a);
+    });
+    act(() => r.result.current.start());
+    act(() => { fixes(30, Date.now()).forEach(r.b.emit); });
+    act(() => r.result.current.stop());
+    await waitFor(() => expect(r.result.current.saveError).not.toBeNull());
+    expect(await storedLength()).toBe('none');
+    failing = false;
+    act(() => tick());
+    await waitFor(async () => expect(await storedLength()).toBe(30));
+    await waitFor(() => expect(r.result.current.saveError).toBeNull());
+  });
+
+  it('warns when storage does not answer a Reset, blocks updates, then keeps the new points', async () => {
+    const r = setup();
+    await ready(r);
+    await recordedDay(r, Date.now());
+    await waitFor(() => expect(isSafeToReload()).toBe(true));
+    const db = await getDayDb();
+    let open!: () => void;
+    const gate = new Promise<void>((res) => { open = res; });
+    // A save hangs, so the delete queued behind it gets no answer either.
+    const realGet = db.get.bind(db);
+    const get = vi.spyOn(db, 'get').mockImplementation((async (...a: Parameters<typeof realGet>) => { await gate; return realGet(...a); }) as typeof db.get);
+    act(() => { r.result.current.start(); r.result.current.stop(); });
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    act(() => {
+      r.result.current.reset();
+      r.result.current.start();
+      fixes(20, later(), 5000).forEach(r.b.emit);
+      r.result.current.stop();
+    });
+    expect(isSafeToReload()).toBe(false);
+    await waitFor(() => expect(r.result.current.extraNotices).toContain(CLEAR_SLOW_MESSAGE), { timeout: LOAD_TIMEOUT_MS + 3000 });
+    open();
+    await waitFor(async () => expect(await storedLength()).toBe(20));
+    expect(r.result.current.extraNotices).not.toContain(CLEAR_SLOW_MESSAGE);
+  }, 20_000);
+
+  it('a day held only in memory blocks updates', async () => {
+    const db = await getDayDb();
+    await db.put('days', '{"v":3,"ch":[[[1,2]]]}', dateKey()); // unreadable, and no safe copy can be made
+    const realPut = db.put.bind(db);
+    vi.spyOn(db, 'put').mockImplementation(((...a: Parameters<typeof realPut>) =>
+      String(a[2]).includes('-unreadable-') ? Promise.reject(new Error('no space')) : realPut(...a)) as typeof db.put);
+    const r = setup();
+    await ready(r);
+    act(() => r.result.current.start());
+    act(() => { fixes(30, Date.now()).forEach(r.b.emit); });
+    act(() => r.result.current.stop());
+    await waitFor(() => expect(r.result.current.extraNotices).toContain(HELD_MESSAGE));
+    await wait(50); // nothing is queued or running any more: only the held copy is at risk
+    expect(isSafeToReload()).toBe(false);
+  });
+
+  it('a refused Reset while recording keeps every point', async () => {
+    const r = setup();
+    await ready(r);
+    act(() => r.result.current.start());
+    act(() => { fixes(60, Date.now()).forEach(r.b.emit); });
+    refuseDeletes();
+    act(() => r.result.current.reset());
+    await waitFor(() => expect(r.result.current.extraNotices).toContain(RESET_FAILED_MESSAGE));
+    expect(r.result.current.track.length).toBe(60);
+    await waitFor(async () => expect(await storedLength()).toBe(60));
   });
 });
