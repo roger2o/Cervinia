@@ -1,5 +1,5 @@
 // One combined view of "what the skier did": tracked days (from GPS) and planned
-// routes marked Finished. Pure functions, shared by History and Season Summary.
+// routes marked Finished (no longer possible since 8 Dec 2026; older entries are kept). Pure functions, shared by History and Season Summary.
 
 import type { HistoryEntry } from '../types/history';
 import type { DaySummary } from './daySummary';

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { MapView } from './components/MapView';
 import { WaypointList } from './components/WaypointList';
 import { DifficultySelector } from './components/DifficultySelector';
@@ -24,6 +24,9 @@ import { getArea, registerDynamicArea } from './data/areaRegistry';
 import type { DifficultyPreference } from './types/graph';
 import { PREFERENCE_ORDER } from './data/difficultyMap';
 import { resolvePreference } from './types/graph';
+
+/** Stop is ignored for this long after a tap on Start. */
+const DOUBLE_TAP_GUARD_MS = 800;
 
 function App() {
   const [areaId, setAreaId] = useState<string | null>(() => {
@@ -97,7 +100,7 @@ function App() {
   const { route, failedLeg } = useRoute(adjacency, stableWaypoints, maxDifficulty, stableClosedEdgeIds, preferEasier);
   const { bannerVisible, checkOnline } = useOffline();
   const { cachedAreaId } = useAreaCache();
-  const { entries: historyEntries, days: trackedDays, items: historyItems, storageBlocked, markDone, remove: removeHistory } = useHistory(areaId ?? '');
+  const { entries: historyEntries, days: trackedDays, items: historyItems, storageBlocked, remove: removeHistory } = useHistory();
   const { position: gpsPosition, watching: gpsActive, error: gpsError, toggle: toggleGps, startWatching: startGps, stopWatching: stopGps, subscribe: subscribeGps, setPublishPaused: setGpsPublishPaused } = useGeolocation();
   const activity = useDailyActivity({ gpsActive, startGps, stopGps, subscribe: subscribeGps, area: trackingArea });
   const dragSheet = useDragSheet({ resetDep: route });
@@ -214,11 +217,23 @@ function App() {
     [],
   );
 
-  const handleMarkDone = useCallback(() => {
-    if (route) {
-      markDone(route);
-    }
-  }, [route, markDone]);
+  // Start on a planned route: the same recording as the Activity tab, where Stop and Pocket mode are.
+  // The route stays drawn on the map.
+  const { recording, start: startRecording, stop: stopRecording } = activity;
+  // Stop appears where Start was just tapped, so the second half of a double tap must not stop the recording.
+  const startTapRef = useRef(-Infinity);
+  const handleStart = useCallback(() => {
+    startTapRef.current = performance.now();
+    if (!recording) startRecording();
+  }, [recording, startRecording]);
+  const handleStop = useCallback(() => {
+    if (performance.now() - startTapRef.current < DOUBLE_TAP_GUARD_MS) return;
+    stopRecording();
+  }, [stopRecording]);
+  const handleStartRoute = useCallback(() => {
+    handleStart();
+    setMode('activity');
+  }, [handleStart]);
 
   const handleShare = useCallback(() => {
     if (!checkOnline()) return;
@@ -314,17 +329,6 @@ function App() {
             )}
           </div>
           <div className="flex items-center gap-2">
-            {activity.recording && mode === 'route' && (
-              <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" title="Recording" />
-            )}
-            {activity.recording && mode === 'route' && (
-              <button
-                onClick={enterPocketMode}
-                className="text-xs px-2 py-1 rounded bg-gray-800 text-white"
-              >
-                Pocket mode
-              </button>
-            )}
             <MobileMenu
               areaId={areaId ?? ''}
               area={area}
@@ -347,6 +351,22 @@ function App() {
             />
           </div>
         </div>
+
+        {/* Own line: on a phone the first one is full with the tabs and the difficulty */}
+        {activity.recording && mode === 'route' && (
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-medium text-gray-600">
+              <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+              Recording your day
+            </div>
+            <button
+              onClick={enterPocketMode}
+              className="text-xs px-3 py-1.5 rounded bg-gray-800 text-white"
+            >
+              Pocket mode
+            </button>
+          </div>
+        )}
 
         {mode === 'route' && (
           <>
@@ -418,8 +438,8 @@ function App() {
             maxSpeedPisteName={maxSpeedPiste?.name ?? null}
             maxSpeedPisteDifficulty={maxSpeedPiste?.difficulty ?? null}
             onPocketMode={enterPocketMode}
-            onStart={activity.start}
-            onStop={activity.stop}
+            onStart={handleStart}
+            onStop={handleStop}
             onReset={activity.reset}
             onStartReplay={activity.startReplay}
             onStopReplay={activity.stopReplay}
@@ -439,7 +459,8 @@ function App() {
           <RoutePanel
             route={route}
             onClear={handleClearRoute}
-            onMarkDone={handleMarkDone}
+            recording={activity.recording}
+            onStart={handleStartRoute}
             onShare={handleShare}
             selectedStepIndex={selectedStepIndex}
             onStepClick={handleStepClick}

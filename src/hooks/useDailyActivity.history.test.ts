@@ -36,7 +36,7 @@ function setup() {
   const b = bus();
   const hook = renderHook(() => ({
     activity: useDailyActivity({ gpsActive: true, startGps: () => {}, subscribe: b.subscribe }),
-    history: useHistory('area'),
+    history: useHistory(),
   }));
   return { b, ...hook };
 }

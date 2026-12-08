@@ -4,7 +4,7 @@ import type { DaySummary } from '../utils/daySummary';
 import { computeSeason, formatDuration } from '../utils/historyItems';
 
 interface SeasonSummaryProps {
-  /** Planned routes marked Finished. */
+  /** Planned routes marked Finished in versions before 8 Dec 2026. */
   entries: HistoryEntry[];
   /** Tracked (GPS) days. */
   days: DaySummary[];
@@ -50,7 +50,7 @@ export function SeasonSummary({ entries, days, onClose }: SeasonSummaryProps) {
 
       {!season.hasData ? (
         <div className="p-4 text-sm text-gray-500">
-          Nothing recorded yet. Record a ski day on the Activity screen, or plan a route and tap "Finished", to see your season stats.
+          Nothing recorded yet. Tap Start Recording on the Activity tab, or plan a route and tap Start, to see your season stats.
         </div>
       ) : (
         <div className="max-h-80 overflow-y-auto">
@@ -82,21 +82,23 @@ export function SeasonSummary({ entries, days, onClose }: SeasonSummaryProps) {
             </div>
           </div>
 
-          {/* Difficulty breakdown */}
-          <div className="px-4 py-2 border-t border-gray-100">
-            <div className="text-xs font-bold text-gray-400 mb-1.5">DIFFICULTY BREAKDOWN</div>
-            <div className="flex gap-3">
-              {(['blue', 'red', 'black'] as const).map((d) => (
-                <div key={d} className="flex items-center gap-1.5">
-                  <span
-                    className="w-3 h-3 rounded-full"
-                    style={{ backgroundColor: DIFFICULTY_COLORS[d] }}
-                  />
-                  <span className="text-sm">{diffCounts[d]}</span>
-                </div>
-              ))}
+          {/* Difficulty breakdown: known only for older planned routes, so hidden when there are none */}
+          {diffCounts.blue + diffCounts.red + diffCounts.black > 0 && (
+            <div className="px-4 py-2 border-t border-gray-100">
+              <div className="text-xs font-bold text-gray-400 mb-1.5">DIFFICULTY BREAKDOWN</div>
+              <div className="flex gap-3">
+                {(['blue', 'red', 'black'] as const).map((d) => (
+                  <div key={d} className="flex items-center gap-1.5">
+                    <span
+                      className="w-3 h-3 rounded-full"
+                      style={{ backgroundColor: DIFFICULTY_COLORS[d] }}
+                    />
+                    <span className="text-sm">{diffCounts[d]}</span>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Favourite routes */}
           {favourites.length > 0 && (

@@ -87,7 +87,7 @@ describe('HistoryPanel', () => {
   });
   it('explains itself when empty', () => {
     panel({ items: [] });
-    expect(screen.getByText(/Record a ski day/)).toBeInTheDocument();
+    expect(screen.getByText(/plan a route and tap Start/)).toBeInTheDocument();
   });
 });
 
@@ -103,11 +103,13 @@ describe('SeasonSummary', () => {
     expect(tile('Time Total')).toBe('6 h 25 min'); // 365 recorded + 20 planned, as in History
     // still counted for favourites and difficulty
     expect(screen.getByText('2x')).toBeInTheDocument();
+    expect(screen.getByText('DIFFICULTY BREAKDOWN')).toBeInTheDocument();
   });
   it('shows the empty message only when there is nothing at all', () => {
     const { rerender } = render(<SeasonSummary entries={[]} days={[]} onClose={() => {}} />);
     expect(screen.getByText(/Nothing recorded yet/)).toBeInTheDocument();
     rerender(<SeasonSummary entries={[]} days={[day('2026-12-06')]} onClose={() => {}} />);
     expect(screen.queryByText(/Nothing recorded yet/)).toBeNull();
+    expect(screen.queryByText('DIFFICULTY BREAKDOWN')).toBeNull(); // recordings have no difficulty: no row of zeros
   });
 });

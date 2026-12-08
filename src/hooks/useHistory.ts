@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { HistoryEntry } from '../types/history';
-import type { RouteResult } from '../types/route';
-import { addHistoryEntry, getHistory, deleteHistoryEntry } from '../services/cacheManager';
+import { getHistory, deleteHistoryEntry } from '../services/cacheManager';
 import { isDbBlocked, loadDaySummaries, onDaysChanged, onDbBlockedChange } from '../utils/trackStorage';
 import type { DaySummary } from '../utils/daySummary';
 import { buildHistoryItems } from '../utils/historyItems';
@@ -9,7 +8,7 @@ import { buildHistoryItems } from '../utils/historyItems';
 /** Saves can come in bursts (migration, Stop + periodic save); the list is re-read once they settle. */
 export const DAYS_REFRESH_DEBOUNCE_MS = 250;
 
-export function useHistory(areaId: string) {
+export function useHistory() {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [days, setDays] = useState<DaySummary[]>([]);
   const [storageBlocked, setStorageBlocked] = useState(isDbBlocked);
@@ -53,30 +52,6 @@ export function useHistory(areaId: string) {
 
   const items = useMemo(() => buildHistoryItems(entries, days), [entries, days]);
 
-  const markDone = useCallback(
-    async (route: RouteResult) => {
-      if (route.steps.length === 0) return;
-
-      const entry: HistoryEntry = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        timestamp: new Date().toISOString(),
-        areaId,
-        fromName: route.steps[0].fromNode.name,
-        toName: route.steps[route.steps.length - 1].toNode.name,
-        totalDistance: route.totalDistance,
-        skiingDistance: route.skiingDistance,
-        verticalDrop: route.verticalDrop,
-        totalDuration: route.totalDuration,
-        maxDifficulty: route.maxDifficulty,
-        stepCount: route.steps.length,
-        stepsSummary: route.steps.map((s) => s.edge.name).join(' → '),
-      };
-      await addHistoryEntry(entry);
-      await refresh();
-    },
-    [areaId, refresh],
-  );
-
   const remove = useCallback(
     async (id: string) => {
       await deleteHistoryEntry(id);
@@ -85,5 +60,5 @@ export function useHistory(areaId: string) {
     [refresh],
   );
 
-  return { entries, days, items, storageBlocked, markDone, remove, refreshDays };
+  return { entries, days, items, storageBlocked, remove, refreshDays };
 }

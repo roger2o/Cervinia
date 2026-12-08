@@ -5,7 +5,9 @@ import type { PanelState } from '../hooks/useDragSheet';
 interface RoutePanelProps {
   route: RouteResult | null;
   onClear: () => void;
-  onMarkDone?: () => void;
+  recording: boolean;
+  /** Starts recording (if not already running) and opens the Activity tab. */
+  onStart: () => void;
   onShare?: () => void;
   selectedStepIndex: number | null;
   onStepClick: (index: number) => void;
@@ -28,7 +30,8 @@ const stepsMaxHeight: Record<PanelState, string> = {
 export function RoutePanel({
   route,
   onClear,
-  onMarkDone,
+  recording,
+  onStart,
   onShare,
   selectedStepIndex,
   onStepClick,
@@ -96,22 +99,23 @@ export function RoutePanel({
             )}
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <button
+            onClick={onStart}
+            className={`text-sm px-3 py-2 rounded font-bold ${
+              recording ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'
+            }`}
+            title={recording ? 'Recording: open the Activity tab' : 'Start recording and open the Activity tab'}
+          >
+            {recording ? 'Recording' : 'Start'}
+          </button>
           {onShare && (
             <button
               onClick={onShare}
-              className="text-xs px-2 py-1 rounded bg-green-600 hover:bg-green-700"
+              className="text-xs px-2 py-1 rounded bg-white/20 hover:bg-white/30"
               title="Share via WhatsApp"
             >
               Share
-            </button>
-          )}
-          {onMarkDone && (
-            <button
-              onClick={onMarkDone}
-              className="text-xs px-2 py-1 rounded bg-white/20 hover:bg-white/30"
-            >
-              Finished 😊
             </button>
           )}
           <button

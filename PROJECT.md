@@ -74,11 +74,11 @@ Live weather data is available so skiers can plan their day accordingly.
 - Seven-day forecast with highs, lows, precipitation, snowfall, and wind.
 
 ### Run History and Season Summary
-- Log completed routes to build a personal history.
+- Start on a planned route starts the normal recording and opens the Activity tab, with the route still on the map. Only recorded skiing goes into History.
 - Every tracked (GPS) ski day is in History automatically, one entry per date however many Start/Stop sessions it had, newest first, clearly marked "Tracked day" or "Planned route". A tracked day shows area (when known), skiing km, total km, vertical drop, recorded time, top speed and runs.
 - Deleting a tracked day deletes the real recording, after a clear confirmation. Today's day cannot be deleted while recording.
-- Season summary showing ski days, runs, kilometres skied, vertical metres, time on the mountain, season top speed, and a breakdown by difficulty. On a date with a tracked day that has at least one run, planned routes are not added to the totals again (they still count for favourites and difficulty).
-- See your three most-repeated favourite routes.
+- Season summary showing ski days, runs, kilometres skied, vertical metres, time on the mountain, season top speed. On a date with a tracked day that has at least one run, planned routes are not added to the totals again (they still count for favourites and difficulty).
+- Favourite routes and the difficulty breakdown come only from routes logged with the old Finished button, and are hidden when there are none.
 
 ### Offline Use
 - Works fully offline after the initial load -- essential for ski slopes where mobile signal is poor.
@@ -231,6 +231,14 @@ Live weather data is available so skiers can plan their day accordingly.
   - What: the app tries the main Overpass server and then three mirrors, remembers the one that answered, retries a busy server once, rejects partial replies, and gives up after 90 seconds.
   - Why: the main server began refusing browser requests, so switching area failed with "Failed to fetch".
   - Deferred: a small service on our own Netlify site, which would be more reliable; to do if area switching proves flaky.
+
+### Decisions, 8 December 2026 (Start on the Routes tab)
+- **Start replaces Finished on a planned route** (Roger's design).
+  - What: Start is the first button; it starts the same recording as the Activity tab and opens that tab, where Stop and Pocket mode are. While recording it says Recording and only opens the tab. Planned routes logged earlier stay in History and can be deleted.
+  - Why: planning a route and setting off recorded nothing, and Finished logged planned figures rather than what was skied.
+  - Consequence: skiing that is not recorded can no longer be logged, and Season Summary has no new data for favourite routes or difficulty, so those sections are hidden when empty.
+  - Stop is ignored for 0.8 seconds after a tap on Start, because Stop appears in the same place and a double tap would end the recording.
+  - Deferred: working out difficulty and favourite runs from the GPS recording.
 
 ### Decisions, 8 December 2026 (release)
 - **Ski data, tracking and history changes released together** (Roger: "go live"), so a friend can try the normal app on a real ski day. The version before this release is commit `ad5737a`; going back to it would hide days recorded in the new version.

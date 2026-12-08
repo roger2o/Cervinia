@@ -114,7 +114,7 @@ export function HistoryPanel({ items, lockedDate, onDeleteRoute, onDeleteDay, st
 
       {items.length === 0 ? (
         <div className="p-4 text-sm text-gray-500">
-          Nothing here yet. Record a ski day on the Activity screen, or plan a route and tap "Finished" to log it.
+          Nothing here yet. Tap Start Recording on the Activity tab, or plan a route and tap Start.
         </div>
       ) : (
         <div className="max-h-64 overflow-y-auto">

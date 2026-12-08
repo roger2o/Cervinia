@@ -229,8 +229,8 @@ def build_guide(include_placeholders: bool = True):
     )
 
     doc.add_heading('Action Buttons', level=2)
+    doc.add_paragraph('Start — start recording your skiing and open the Activity tab, where Stop and Pocket mode are. The route stays on the map; go back to the Routes tab for the step-by-step list. While you are recording, this button says Recording and just opens the Activity tab.', style='List Bullet')
     doc.add_paragraph('Share — send the route via WhatsApp (see Section 11).', style='List Bullet')
-    doc.add_paragraph('Finished — log the route to your history (see Section 8).', style='List Bullet')
     doc.add_paragraph('Clear — remove the current route and start over.', style='List Bullet')
 
     # =========================================================
@@ -314,8 +314,8 @@ def build_guide(include_placeholders: bool = True):
     doc.add_page_break()
     doc.add_heading('7. Daily Activity Tracking', level=1)
     doc.add_paragraph(
-        'Track your skiing day with the built-in activity recorder. Access it from the '
-        'hamburger menu under "Daily Activity".'
+        'Track your skiing day with the built-in activity recorder. It is on the '
+        'Activity tab, the first screen you see.'
     )
 
     doc.add_heading('Recording', level=2)
@@ -323,7 +323,7 @@ def build_guide(include_placeholders: bool = True):
         'Tap "Start Recording" to begin tracking your movement via GPS. The app will '
         'automatically enable GPS if it is not already active. While recording:'
     )
-    doc.add_paragraph('A red pulsing dot appears next to "Daily Activity" in the menu.', style='List Bullet')
+    doc.add_paragraph('A red pulsing dot shows that recording is on.', style='List Bullet')
     doc.add_paragraph('Your total distance and maximum speed update in real time.', style='List Bullet')
     doc.add_paragraph('Data is saved automatically every 10 GPS points and when you stop recording.', style='List Bullet')
     doc.add_paragraph(
@@ -360,8 +360,9 @@ def build_guide(include_placeholders: bool = True):
 
     doc.add_heading('Logging a Run', level=2)
     doc.add_paragraph(
-        'After completing a route, tap "Finished" in the route panel to log it to your history. '
-        'The run is saved with the date, route details, distance, vertical drop, and duration.'
+        'Your skiing is added to History automatically when you record it. Tap "Start" on a planned '
+        'route, or "Start Recording" on the Activity tab. Each day is one entry. Skiing that is not '
+        'recorded is not logged.'
     )
 
     doc.add_heading('Viewing History', level=2)
@@ -380,9 +381,7 @@ def build_guide(include_placeholders: bool = True):
     doc.add_paragraph('Total km skied', style='List Bullet')
     doc.add_paragraph('Total vertical drop (m)', style='List Bullet')
     doc.add_paragraph('Total time on the mountain', style='List Bullet')
-    doc.add_paragraph('Breakdown by difficulty (blue / red / black runs)', style='List Bullet')
-    doc.add_paragraph('Your top 3 most-repeated favourite routes', style='List Bullet')
-    if include_placeholders: add_screenshot_placeholder(doc, 'Season Summary showing stats grid and difficulty breakdown')
+    if include_placeholders: add_screenshot_placeholder(doc, 'Season Summary showing stats grid')
 
     # =========================================================
     # 9. WEATHER

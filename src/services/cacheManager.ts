@@ -96,11 +96,6 @@ export async function clearCache(): Promise<void> {
 }
 
 // History functions
-export async function addHistoryEntry(entry: HistoryEntry): Promise<void> {
-  const db = await getDb();
-  await db.put('history', entry);
-}
-
 export async function getHistory(): Promise<HistoryEntry[]> {
   const db = await getDb();
   const entries = await db.getAll('history');

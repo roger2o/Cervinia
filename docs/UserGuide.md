@@ -189,9 +189,12 @@ expand it.
 
 ## Action Buttons
 
-- Share --- send the route via WhatsApp (see Section 11).
+- Start --- start recording your skiing and open the Activity tab, where
+  Stop and Pocket mode are. The route stays on the map; go back to the
+  Routes tab for the step-by-step list. While you are recording, this
+  button says Recording and just opens the Activity tab.
 
-- Finished --- log the route to your history (see Section 8).
+- Share --- send the route via WhatsApp (see Section 11).
 
 - Clear --- remove the current route and start over.
 
@@ -285,8 +288,8 @@ permission is denied, an error message will appear near the button.
 
 # 7. Daily Activity Tracking
 
-Track your skiing day with the built-in activity recorder. Access it
-from the hamburger menu under \"Daily Activity\".
+Track your skiing day with the built-in activity recorder. It is on
+the Activity tab, the first screen you see.
 
 ## Recording
 
@@ -294,7 +297,7 @@ Tap \"Start Recording\" to begin tracking your movement via GPS. The app
 will automatically enable GPS if it is not already active. While
 recording:
 
-- A red pulsing dot appears next to \"Daily Activity\" in the menu.
+- A red pulsing dot shows that recording is on.
 
 - Your total distance and maximum speed update in real time.
 
@@ -338,9 +341,9 @@ confirm before the data is deleted.
 
 ## Logging a Run
 
-After completing a route, tap \"Finished\" in the route panel to log it
-to your history. The run is saved with the date, route details,
-distance, vertical drop, and duration.
+Your skiing is added to History automatically when you record it. Tap
+\"Start\" on a planned route, or \"Start Recording\" on the Activity tab.
+Each day is one entry. Skiing that is not recorded is not logged.
 
 ## Viewing History
 
@@ -361,15 +364,10 @@ statistics for all your logged runs:
 
 - Total time on the mountain
 
-- Breakdown by difficulty (blue / red / black runs)
-
-- Your top 3 most-repeated favourite routes
-
   -----------------------------------------------------------------------
   *\
   \
-  \[Insert screenshot: Season Summary showing stats grid and difficulty
-  breakdown\]\
+  \[Insert screenshot: Season Summary showing stats grid\]\
   \*
   -----------------------------------------------------------------------
 
