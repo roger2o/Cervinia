@@ -207,7 +207,7 @@ Live weather data is available so skiers can plan their day accordingly.
 - Animated replay of recorded ski days.
 - Run history logging and season summary statistics.
 - Weather forecast panel (current conditions and 7-day forecast).
-- Route sharing via WhatsApp.
+- Route sharing via WhatsApp. The link downloads the ski area itself if the recipient has never loaded it (9 Dec 2026).
 - Offline operation (cached route data and pre-downloadable map tiles).
 - PWA installable to home screen; updates are picked up automatically and applied only when no recording is at risk.
 - Deployed and hosted on Netlify.
@@ -220,6 +220,7 @@ Live weather data is available so skiers can plan their day accordingly.
 ### Known Limitations
 - Route planning quality depends on the completeness of OpenStreetMap data for a given ski area. Well-mapped areas (e.g., major Alpine resorts) work well; less-mapped areas may have gaps in connectivity.
 - Ski data is up to a month old (decision 5 Dec 2026: pistes and lifts rarely change). OpenSkiMap leaves out lifts that OpenStreetMap does not tag with a lift type (e.g. Plan Maison chairlift in Cervinia) and goods-only lifts.
+- A shared route link can point at the wrong stops if the sender's copy of the area predates a monthly data refresh and the recipient's does not, because stop numbers are assigned when the area is built. Not seen in practice; noted 9 Dec 2026.
 - The graph-building step when first selecting an area can take a few seconds on slower devices or large areas.
 
 ### Decisions, 23 October 2026

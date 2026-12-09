@@ -3,6 +3,8 @@ import type { AdjacencyList, Graph } from '../types/graph';
 import type { AreaMeta } from '../types/area';
 import { buildAdjacencyList } from '../engine/graphLoader';
 import { getCachedArea } from '../services/cacheManager';
+import { findSkiArea } from '../engine/skiDataLoader';
+import { downloadArea } from '../engine/areaDownload';
 
 interface GraphState {
   graph: Graph | null;
@@ -10,6 +12,8 @@ interface GraphState {
   geo: GeoJSON.FeatureCollection | null;
   meta: AreaMeta | null;
   loading: boolean;
+  /** What the download is doing, when the area is fetched rather than read from the phone. */
+  progress: string | null;
   error: string | null;
 }
 
@@ -19,6 +23,7 @@ const EMPTY_STATE: GraphState = {
   geo: null,
   meta: null,
   loading: false,
+  progress: null,
   error: null,
 };
 
@@ -34,10 +39,26 @@ export function useGraph(areaId: string | null): GraphState {
     let cancelled = false;
 
     async function load() {
-      setState((s) => ({ ...s, loading: true, error: null }));
+      setState((s) => ({ ...s, loading: true, progress: null, error: null }));
 
       try {
-        const cached = await getCachedArea(areaId!);
+        let cached = await getCachedArea(areaId!);
+        // Not on this phone yet (e.g. a route link someone shared): download it, as the area search would
+        if (!cached && !cancelled) {
+          let area;
+          try {
+            area = await findSkiArea(areaId!);
+          } catch {
+            throw new Error("Couldn't download this ski area. Check your connection and try again.");
+          }
+          if (area && !cancelled) {
+            cached = await downloadArea(
+              area,
+              (_stage, message) => { if (!cancelled) setState((s) => ({ ...s, progress: message })); },
+              () => cancelled,
+            );
+          }
+        }
         if (cached && !cancelled) {
           const adj = buildAdjacencyList(cached.graph);
           setState({
@@ -46,6 +67,7 @@ export function useGraph(areaId: string | null): GraphState {
             geo: cached.geo,
             meta: cached.meta,
             loading: false,
+            progress: null,
             error: null,
           });
           return;
@@ -55,6 +77,7 @@ export function useGraph(areaId: string | null): GraphState {
           setState((s) => ({
             ...s,
             loading: false,
+            progress: null,
             error: 'No data for this area. Search and select a ski area to load it.',
           }));
         }
@@ -63,6 +86,7 @@ export function useGraph(areaId: string | null): GraphState {
           setState((s) => ({
             ...s,
             loading: false,
+            progress: null,
             error: err instanceof Error ? err.message : 'Unknown error',
           }));
         }

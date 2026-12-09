@@ -442,7 +442,9 @@ opens WhatsApp with a pre-composed message containing:
 
 When the recipient opens the shared link, the app will automatically
 load the correct ski area, set the difficulty, and calculate the same
-route.
+route. This works even if they have never opened that ski area before,
+as long as they have an internet connection. Opening the link replaces
+the ski area currently kept on their phone for offline use.
 
 Note: Sharing requires an internet connection. If you are offline,
 nothing will happen.

@@ -161,6 +161,12 @@ async function loadSkiAreaIndex(): Promise<SkiAreaResult[]> {
   return skiAreaIndex!;
 }
 
+/** Look up one ski area in the index by its id, e.g. from a shared route link. */
+export async function findSkiArea(areaId: string): Promise<SkiAreaResult | null> {
+  const index = await loadSkiAreaIndex();
+  return index.find((a) => a.id === areaId) ?? null;
+}
+
 export async function searchSkiAreas(
   query: string,
   onProgress?: (p: FetchProgress) => void,

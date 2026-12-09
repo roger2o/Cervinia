@@ -21,6 +21,7 @@ import { useDragSheet } from './hooks/useDragSheet';
 import { localDate } from './utils/historyItems';
 import type { AreaHint } from './utils/daySummary';
 import { getArea, registerDynamicArea } from './data/areaRegistry';
+import { getCachedAreaId } from './services/cacheManager';
 import type { DifficultyPreference } from './types/graph';
 import { PREFERENCE_ORDER } from './data/difficultyMap';
 import { resolvePreference } from './types/graph';
@@ -71,18 +72,29 @@ function App() {
       restoredWaypoints = [sharedFrom, sharedTo];
     }
 
-    if (restoredWaypoints.length >= 2) {
+    setSharedParamsApplied(true);
+    if (restoredWaypoints.length < 2) return;
+    // Clean URL without reloading
+    window.history.replaceState({}, '', window.location.pathname);
+
+    const apply = () => {
       if (sharedArea) setAreaId(sharedArea);
       if (sharedDiff && PREFERENCE_ORDER.includes(sharedDiff)) setDifficultyPref(sharedDiff);
       setWaypoints(restoredWaypoints);
       setMode('route');
-      // Clean URL without reloading
-      window.history.replaceState({}, '', window.location.pathname);
-    }
-    setSharedParamsApplied(true);
+    };
+    // The phone keeps one area for offline use. A link for another area replaces it, so ask first,
+    // as the area search does.
+    getCachedAreaId()
+      .catch(() => null)
+      .then((storedId) => {
+        if (sharedArea && storedId && storedId !== sharedArea
+          && !window.confirm('This route is for a different ski area. Opening it will replace the offline cache. Continue?')) return;
+        apply();
+      });
   }, [sharedParamsApplied]);
 
-  const { graph, adjacency, geo, meta, loading, error } = useGraph(areaId);
+  const { graph, adjacency, geo, meta, loading, progress: areaProgress, error } = useGraph(areaId);
   // The area a tracked day is credited to (only when the track really lies inside it)
   const trackingArea = useMemo<AreaHint | null>(
     () => (meta && areaId && meta.id === areaId ? { id: meta.id, name: meta.name, bbox: meta.bbox } : null),
@@ -393,7 +405,7 @@ function App() {
       <div className="flex-1 min-h-0 relative overflow-hidden">
         {loading && (
           <div className="absolute inset-0 flex items-center justify-center bg-white/80 z-20">
-            <div className="text-sm text-gray-500">Loading ski area data...</div>
+            <div className="text-sm text-gray-500">{areaProgress ?? 'Loading ski area data...'}</div>
           </div>
         )}
         {error && (
