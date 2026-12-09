@@ -233,6 +233,13 @@ Live weather data is available so skiers can plan their day accordingly.
   - Why: the main server began refusing browser requests, so switching area failed with "Failed to fetch".
   - Deferred: a small service on our own Netlify site, which would be more reliable; to do if area switching proves flaky.
 
+### Decisions, 9 December 2026 (shared route links)
+- **A shared route link loads its ski area by itself** (Roger: yes).
+  - What: opening a WhatsApp route link on a phone that has never loaded that area now downloads it, the same way the area search does, with progress shown. If the phone already keeps a different area for offline use, the link first asks before replacing it, using the same question as the area search; saying no keeps the current area. Offline, it says to check the connection.
+  - Why: the person receiving the link saw "No data for this area" unless they had already chosen that area in the menu, which matters for sharing routes with a friend before a trip.
+  - Deferred: links can point at the wrong stops if the sender's and receiver's copies straddle a monthly data refresh (see Known Limitations). Not seen in practice.
+- **The GitHub repository stays public** (Roger, 9 Dec 2026).
+
 ### Decisions, 8 December 2026 (Start on the Routes tab)
 - **Start replaces Finished on a planned route** (Roger's design).
   - What: Start is the first button; it starts the same recording as the Activity tab and opens that tab, where Stop and Pocket mode are. While recording it says Recording and only opens the tab. Planned routes logged earlier stay in History and can be deleted.
