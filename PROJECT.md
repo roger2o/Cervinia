@@ -234,6 +234,16 @@ Live weather data is available so skiers can plan their day accordingly.
   - Why: the main server began refusing browser requests, so switching area failed with "Failed to fetch".
   - Deferred: a small service on our own Netlify site, which would be more reliable; to do if area switching proves flaky.
 
+### Decisions, 10 December 2026 (area switch error)
+- **Project stays Stable** (Roger, 10 Dec 2026).
+  - What: no new features. Only bug fixes, as testers or the owner report them.
+  - Why: the app does what it is meant to. Work now comes from real-world use, such as a friend testing it in France.
+  - Deferred: nothing. Status can return to In Work at any time.
+- **Switching ski site recovers from a closed storage connection** (Roger: push it).
+  - What: if the browser has closed the app's connection to the phone's storage, the app opens a fresh one and tries the save or read once more. A save that still fails leaves the previously saved area in place, instead of an empty offline cache. Live 10 Dec 2026, 11:18 IST.
+  - Why: a tester switching to Val Thorens got "The database connection is closing", and every later switch would have failed until the app was closed. The large size of the Val Thorens area may be what made the browser close the connection. That is a guess, not confirmed.
+  - Deferred: no test yet for the browser closing the connection on its own, as opposed to the app closing it. Holmes rated this nice-to-have.
+
 ### Decisions, 9 December 2026 (shared route links)
 - **A shared route link loads its ski area by itself** (Roger: yes).
   - What: opening a WhatsApp route link on a phone that has never loaded that area now downloads it, the same way the area search does, with progress shown. If the phone already keeps a different area for offline use, the link first asks before replacing it, using the same question as the area search; saying no keeps the current area. Offline, it says to check the connection.
