@@ -64,7 +64,7 @@ describe('summariseDay on simulated days', () => {
       }
     }
     console.log(`SUMMARY accuracy (harshSim):\n${lines.join('\n')}`);
-  });
+  }, 20_000); // an accuracy check on long simulated days, not a speed check: slow when the whole suite runs at once
 
   it('gpsSim days (1 m and 3 m noise): runs exact, vertical within 8 %', () => {
     for (const o of [{ seed: 42 }, { seed: 7, noise: 3 }]) {

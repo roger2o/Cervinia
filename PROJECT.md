@@ -212,6 +212,7 @@ Live weather data is available so skiers can plan their day accordingly.
 - PWA installable to home screen; updates are picked up automatically and applied only when no recording is at risk.
 - Deployed and hosted on Netlify.
 - Mobile-optimised layout with compact controls and reliable GPS/legend display.
+- Switching ski site recovers if the phone's browser closes its connection to storage (10 Dec 2026). Before, a tester switching to Val Thorens got "The database connection is closing", and every later switch failed until the app was closed. Now the app reopens the connection and tries once more, and a save that still fails leaves the previously saved area in place.
 
 ### Removed Since Earlier Versions
 - **Piste and lift status display** -- removed because no universal, reliable data source exists that covers all ski areas worldwide. This was previously available only for the two originally-supported resorts.
